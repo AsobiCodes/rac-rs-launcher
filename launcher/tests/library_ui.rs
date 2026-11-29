@@ -606,3 +606,24 @@ fn adding_a_pack_reads_and_copies_on_workers_and_the_window_keeps_answering() {
     assert_eq!(std::fs::read_dir(root.join("mods").join(&id).join("textures/LEVELS")).unwrap().count(), 7);
     cleanup(&e);
 }
+
+/// REVIEW_B65 n5: the preview of a pack of the other game has no "Add mod" button, only "Close", and nothing is copied.
+#[test]
+fn a_pack_of_the_other_game_has_no_add_button() {
+    use rac_rs_launcher::ui::page_mods::AddState;
+    let (mut a, e) = lib_app("modother", &["0.4.0"]);
+    let root = e.roots[0].clone();
+    let pack = e.data.join("Other Pack");
+    write(&pack.join("SCUS-97268/replacements/0123456789abcdef-00000007.png"), "png");
+    a.sel = Sel::Game("rac1");
+    a.tab = Tab::Mods;
+    let mut h = harness(a);
+    h.state_mut().app.mods_inspect(&pack);
+    pump_until(&mut h, "preview");
+    h.run_steps(2);
+    assert!(h.query_by_label("Add mod").is_none(), "no way to add it");
+    h.get_by_label("Close");
+    assert!(matches!(h.state().app.mods_ui.add, AddState::Preview { .. }));
+    assert!(!root.join("mods").exists() || std::fs::read_dir(root.join("mods")).unwrap().next().is_none(), "nothing copied");
+    cleanup(&e);
+}

@@ -47,9 +47,9 @@ impl App {
             .map(|m| {
                 let (installed, switched_on) = store.master_counts(m);
                 let on = store.master_on(m);
-                // the game reads the packs, the script mods, active.txt and settings.json from 0.4.0 on
+                // the game reads the packs, the script mods, active.txt and settings.json from 0.4.0 on (R&C2: from 0.2.0 on)
                 let feature = if m == Master::Textures { gating::TEXTURE_PACKS } else { gating::SCRIPT_MODS };
-                let locked = gating::needs_text(&self.info.local_version, feature);
+                let locked = gating::mods_needs_text(self.rac1().id, &self.info.local_version, feature);
                 let empty = installed == 0;
                 // script mods installed and switched on, the game is installed, but its mod loader library is not next to the exe
                 let no_loader = m == Master::Mods && installed > 0 && on && self.loader_missing();

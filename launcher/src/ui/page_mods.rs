@@ -135,7 +135,7 @@ impl App {
         self.mods_ui.reload(&dir, active.as_deref());
         match res {
             Ok(id) => {
-                let r = self.mods_ui.store.set_enabled(&id, true, "rac1");
+                let r = self.mods_ui.store.set_enabled(&id, true, self.rac1().id);
                 let _ = self.mods_ui.store.save();
                 self.mods_ui.selected = Some(id);
                 match r {
@@ -151,7 +151,19 @@ impl App {
 
     fn mods_start_import(&mut self) {
         let AddState::Preview { cand, name } = std::mem::take(&mut self.mods_ui.add) else { return };
-        let info = import::plan_info(&cand, |id| self.mods_ui.store.get(id).is_some(), Some(&name));
+        let mut info = import::plan_info(&cand, |id| self.mods_ui.store.get(id).is_some(), Some(&name));
+        let detected = match &cand.detected.layout {
+            Layout::Pcsx2 { serial, .. } => serial.as_deref(),
+            _ => None,
+        };
+        if let Some(why) = pack_refusal(&cand, self.rac1().id, self.rac1().title) {
+            // never copy a pack of the other game into this install: the other game's install is where it belongs
+            self.toast(format!("Not added: {why}"), true);
+            return;
+        }
+        if let Some(g) = import_game(cand.info.is_some(), self.rac1().id, detected) {
+            info.game = Some(g);
+        }
         let shown = info.name.clone();
         let state = import::start(*cand, info, self.mods_dir());
         self.mods_ui.add = AddState::Importing { state, name: shown };
@@ -159,13 +171,17 @@ impl App {
 
     pub fn show_mods(&mut self, ui: &mut Ui) {
         ui.label(theme::bold("Mods", 22.0));
-        ui.label(theme::muted("Script mods (like Arsenal Mastery) and texture packs, including ones made for PCSX2. Changes apply the next time the game starts."));
+        ui.label(theme::muted(if self.is_rac2() {
+            "Script mods and texture packs, including ones made for PCSX2. Changes apply the next time the game starts."
+        } else {
+            "Script mods (like Arsenal Mastery) and texture packs, including ones made for PCSX2. Changes apply the next time the game starts."
+        }));
         ui.add_space(4.0);
         if !self.profile_id.is_empty() {
             self.profile_header(ui);
             ui.add_space(4.0);
         }
-        if let Some(n) = gating::needs_text(&self.info.local_version, gating::TEXTURE_PACKS) {
+        if let Some(n) = gating::mods_needs_text(self.rac1().id, &self.info.local_version, gating::TEXTURE_PACKS) {
             theme::card_colored(ui, theme::ORANGE, |ui| {
                 ui.set_width(ui.available_width());
                 ui.label(RichText::new("Mods and texture packs take effect once the game is updated.").color(theme::ORANGE).size(14.0));
@@ -211,6 +227,11 @@ impl App {
                 self.mod_row(ui, &id);
             }
         }
+        if !self.mods_ui.store.unlisted.is_empty() {
+            // the game cannot list these folders either (a '#' or outer spaces in the name): without this line they would simply be missing
+            ui.add_space(4.0);
+            ui.label(theme::muted(unlisted_line(&self.mods_ui.store.unlisted)));
+        }
     }
 
     fn mods_empty(&mut self, ui: &mut Ui) {
@@ -220,6 +241,11 @@ impl App {
             ui.label(theme::muted("Click \"Add .zip\" or \"Add folder\" to add a texture pack, or \"Import from PCSX2\" if you already use texture packs there."));
             ui.label(theme::muted("A texture pack is a folder called \"replacements\" with picture files in it, as PCSX2 uses."));
             ui.label(theme::muted("A script mod is a folder with an omni-mod.json in it: put the folder into the mods folder (\"Open mods folder\") and it shows up here."));
+            if !self.mods_ui.store.unlisted.is_empty() {
+                // REVIEW_B66 L66-1: folders the game cannot list are the only ones here: say so instead of "No mods yet" alone
+                ui.add_space(4.0);
+                ui.label(theme::muted(unlisted_line(&self.mods_ui.store.unlisted)));
+            }
         });
     }
 
@@ -245,10 +271,13 @@ impl App {
     }
 
     fn mods_pcsx2_list(&mut self) {
-        let serials: Vec<&str> = match self.disc_serial() {
-            Some(s) => vec![s],
-            None => self.rac1().discs.iter().map(|d| d.serial).collect(),
-        };
+        // the disc's own serial first, then the game's other releases (a USA pack still matches most world textures of a PAL disc)
+        let mut serials: Vec<&str> = self.disc_serial().into_iter().collect();
+        for s in self.rac1().pack_serials() {
+            if !serials.iter().any(|x| x.eq_ignore_ascii_case(s)) {
+                serials.push(s);
+            }
+        }
         let docs = platform::known_folder(platform::Known::Documents).unwrap_or_default();
         let bases = import::pcsx2_texture_bases_here(&docs);
         let found = import::pcsx2_candidates_in(&bases, &serials);
@@ -322,6 +351,7 @@ impl App {
     }
 
     fn mods_preview(&mut self, ui: &mut Ui) {
+        let this_game = self.rac1();
         let AddState::Preview { cand, name } = &mut self.mods_ui.add else { return };
         let mut go = false;
         let mut cancel = false;
@@ -331,6 +361,7 @@ impl App {
         };
         let disc = self.info.disc.map(|d| d.serial);
         let mismatch = serial_note.as_ref().zip(disc).map(|(s, d)| !s.eq_ignore_ascii_case(d)).unwrap_or(false);
+        let refusal = pack_refusal(cand, this_game.id, this_game.title);
         theme::card(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.label(theme::bold("Add this mod?", 16.0));
@@ -341,18 +372,22 @@ impl App {
                 crate::discs::format_size(cand.detected.bytes),
                 serial_note.as_ref().map(|s| format!("  -  made for {s}")).unwrap_or_default()
             )));
-            if mismatch {
+            if let Some(why) = &refusal {
+                ui.label(RichText::new(why).color(theme::ORANGE));
+            } else if mismatch {
                 ui.label(RichText::new(format!("Your disc is {}. {}", disc.unwrap_or(""), crate::mods::OTHER_REGION_NOTE)).color(theme::ORANGE));
             }
-            if cand.info.is_none() {
+            if cand.info.is_none() && refusal.is_none() {
                 ui.horizontal(|ui| {
                     ui.label("Name:");
                     ui.add(egui::TextEdit::singleline(name).desired_width(280.0).hint_text("Name of this mod"));
                 });
             }
             ui.horizontal(|ui| {
-                go = theme::button(ui, "Add mod");
-                cancel = theme::button(ui, "Cancel");
+                if refusal.is_none() {
+                    go = theme::button(ui, "Add mod");
+                }
+                cancel = theme::button(ui, if refusal.is_none() { "Cancel" } else { "Close" });
             });
         });
         if go {
@@ -367,7 +402,7 @@ impl App {
         let on = self.mods_ui.store.is_enabled(id);
         // switched on per mod, but its master tick is off: the game does not load it (shown dimmed, the switch stays on)
         let held = on && !self.mods_ui.store.is_loaded(id);
-        let block = e.cannot_enable("rac1");
+        let block = e.cannot_enable(self.rac1().id);
         let warn = e.serial_warning(self.disc_serial());
         let group = self.mods_ui.store.group_of(id);
         let (pos, enabled_count) = (group.iter().position(|a| a.as_str() == id), group.len());
@@ -412,7 +447,7 @@ impl App {
                             }
                         });
                         ui.label(theme::muted(mod_subtitle(&e)));
-                        if let Some(w) = warn.as_ref().or(block.as_ref()) {
+                        if let Some(w) = row_note(&block, &warn) {
                             ui.label(RichText::new(w).color(theme::ORANGE).size(13.0));
                         }
                         let c = page_mods_update::strip(ui, &upd);
@@ -468,7 +503,7 @@ impl App {
         let mut changed = false;
         if toggle {
             let on = self.mods_ui.store.is_enabled(id);
-            match self.mods_ui.store.set_enabled(id, !on, "rac1") {
+            match self.mods_ui.store.set_enabled(id, !on, self.rac1().id) {
                 Ok(()) => changed = true,
                 Err(why) => self.toast(format!("This mod cannot be switched on: {why}."), true),
             }
@@ -681,5 +716,227 @@ impl RowButtons {
             }
         }
         c
+    }
+}
+
+/// The other game whose serial the detected pack carries (None = this game's, or no known serial): such a pack is refused, never copied.
+pub fn refused_game(detected_serial: Option<&str>, install_game: &str) -> Option<&'static crate::games::GameDef> {
+    detected_serial.and_then(crate::games::game_of_serial).filter(|g| g.id != install_game)
+}
+
+/// The true text for a pack of the other game (the preview and the toast): it belongs to that game's install, not this one.
+pub fn refusal_text(other: &crate::games::GameDef, this_title: &str) -> String {
+    format!("This is a texture pack for {}, not for {}. Add it on the {} page.", other.title, this_title, other.title)
+}
+
+/// The line naming folders the game cannot list (a '#' or outer spaces in the name).
+pub fn unlisted_line(unlisted: &[String]) -> String {
+    format!("Not listed, the game cannot use these folder names (rename the folder): {}", unlisted.join(", "))
+}
+
+/// The text for a mod.json of the other game that is not a texture pack (script / native kinds): "made for", not "texture pack for".
+pub fn refusal_text_kind(other: &crate::games::GameDef, this_title: &str, kind: &str) -> String {
+    if kind == "textures" {
+        refusal_text(other, this_title)
+    } else {
+        format!("This mod is made for {}, not for {}. Add it on the {} page.", other.title, this_title, other.title)
+    }
+}
+
+/// The one orange line of a row: the reason it cannot be switched on comes before a region note (REVIEW_B65 Lm-C).
+pub fn row_note<'a>(block: &'a Option<String>, warn: &'a Option<String>) -> Option<&'a String> {
+    block.as_ref().or(warn.as_ref())
+}
+
+/// Why a pack must not be added to this install (None = it may be): it belongs to the other game, by the serial the layout carries
+/// (a PCSX2 folder), by its mod.json (`game`: another game, or "any" / "" which the game refuses, or `serials` of the other game only) or
+/// by a serial folder inside it (`textures\SCES-50916\...`). A script mod (omni-mod.json) is judged by its `games` list when it is listed.
+pub fn pack_refusal(cand: &Candidate, install_game: &str, install_title: &str) -> Option<String> {
+    let serial = match &cand.detected.layout {
+        Layout::Pcsx2 { serial, .. } => serial.as_deref(),
+        _ => None,
+    };
+    // a mod.json that names this game comes first, before the layout's serial (REVIEW_B67 Ln1-67). Without a game line the launcher
+    // still refuses by `serials` and serial folders below: a launcher policy the game does not have (it never checks serials)
+    if cand.info.as_ref().is_some_and(|i| i.game.as_deref() == Some(install_game)) {
+        return None;
+    }
+    if let Some(g) = refused_game(serial, install_game) {
+        return Some(refusal_text(g, install_title));
+    }
+    // only a mod.json pack whose ROOT manifest parses as a script mod is judged by its games list in the row (REVIEW_B66 L66-2,
+    // REVIEW_B68_L m1-68L: not a data pack, not a PCSX2 layout, not another file-name case)
+    if cand.root_script && matches!(cand.detected.layout, Layout::ModJson { .. }) {
+        return None;
+    }
+    if let Some(i) = &cand.info {
+        if let Some(g) = i.game.as_deref().filter(|g| *g != install_game) {
+            return Some(match crate::games::game_by_id(g) {
+                Some(o) => refusal_text_kind(o, install_title, &i.kind),
+                None => format!("Its mod.json says game \"{g}\"; {install_title} accepts only \"{install_game}\" there, or no game line."),
+            });
+        }
+        let others: Vec<_> = i.serials.iter().map(|s| refused_game(Some(s), install_game)).collect();
+        if let Some(Some(g)) = others.first().filter(|_| others.iter().all(|o| o.is_some())) {
+            return Some(refusal_text(g, install_title));
+        }
+    }
+    // a serial folder of the other game inside the pack (and none of this game's): PCSX2's own layout, whatever the mod.json says
+    let (mut other, mut own) = (None, false);
+    for (_, rel) in &cand.detected.files {
+        let mut parts: Vec<&str> = rel.split(['/', '\\']).collect();
+        parts.pop();
+        for c in parts.into_iter().filter(|c| crate::mods::detect::is_serial(c)) {
+            match refused_game(Some(c), install_game) {
+                Some(g) => other = other.or(Some(g)),
+                None => own |= crate::games::game_of_serial(c).is_some_and(|g| g.id == install_game),
+            }
+        }
+    }
+    other.filter(|_| !own).map(|g| refusal_text(g, install_title))
+}
+
+/// The game a pack added from an install's Mods page is marked for: a pack without its own mod.json (a PCSX2 pack) belongs to the game
+/// whose page added it (`Some(game)`); a pack with a mod.json keeps its own `game` (`None`).
+/// The detected serial decides the game (a pack of the other game is refused before this, `pack_refusal`); a serial no game owns, or
+/// none, gives the install's game.
+pub fn import_game(has_own_info: bool, install_game: &str, detected_serial: Option<&str>) -> Option<String> {
+    if has_own_info {
+        return None;
+    }
+    Some(detected_serial.and_then(crate::games::game_of_serial).map(|g| g.id).unwrap_or(install_game).to_string())
+}
+
+#[cfg(test)]
+mod import_game_tests {
+    use super::{import_game, pack_refusal, refused_game, refusal_text, row_note};
+    use crate::mods::detect::{Detected, Entry, Layout};
+    use crate::mods::import::{Candidate, Source};
+    use crate::mods::ModInfo;
+
+    fn cand(files: &[&str], layout: Layout, info: Option<ModInfo>) -> Candidate {
+        let files: Vec<(Entry, String)> = files.iter().map(|p| (Entry { path: p.to_string(), raw: p.to_string(), size: 1 }, p.to_string())).collect();
+        // a root manifest in a ModJson layout stands for a parsed script mod (the real read is `import::inspect`)
+        let root_script = matches!(layout, Layout::ModJson { .. }) && files.iter().any(|(_, r)| r == "omni-mod.json" || r == "openrac-mod.json");
+        Candidate { source: Source::Dir(std::path::PathBuf::from("x")), detected: Detected { layout, files, bytes: 1, name_hint: "x".into() }, info, root_script }
+    }
+
+    fn info(game: Option<&str>, serials: &[&str]) -> ModInfo {
+        ModInfo { format: 1, id: "x".into(), name: "X".into(), author: String::new(), version: String::new(), description: String::new(), game: game.map(|g| g.to_string()), kind: "textures".into(), serials: serials.iter().map(|s| s.to_string()).collect(), source: String::new() }
+    }
+
+    /// REVIEW_B65 Lm-A: a pack with its own mod.json is refused too when it is the other game's, or says "any" / "".
+    #[test]
+    fn a_mod_json_pack_of_the_other_game_is_refused() {
+        let mj = || Layout::ModJson { prefix: String::new() };
+        let f = ["mod.json", "textures/0123456789abcdef-00000007.png"];
+        let t = pack_refusal(&cand(&f, mj(), Some(info(Some("rac1"), &[]))), "rac2", "Ratchet & Clank 2").expect("game rac1 on rac2");
+        assert!(t.contains("not for Ratchet & Clank 2") && t.contains("Add it on the Ratchet & Clank page"), "{t}");
+        for g in ["any", ""] {
+            let t = pack_refusal(&cand(&f, mj(), Some(info(Some(g), &[]))), "rac2", "Ratchet & Clank 2").expect("any / empty");
+            assert!(t.contains(&format!("says game \"{g}\"")), "{t}");
+        }
+        assert!(pack_refusal(&cand(&f, mj(), Some(info(None, &["SCES-50916"]))), "rac2", "Ratchet & Clank 2").is_some(), "serials of the other game, no game line");
+        assert!(pack_refusal(&cand(&f, mj(), Some(info(None, &["SCES-50916", "SCES-51607"]))), "rac2", "Ratchet & Clank 2").is_none(), "both games listed: not refused");
+        let g = ["mod.json", "textures/SCES-50916/replacements/0123456789abcdef-00000007.png"];
+        assert!(pack_refusal(&cand(&g, mj(), Some(info(None, &[]))), "rac2", "Ratchet & Clank 2").is_some(), "a serial folder of the other game");
+        assert!(pack_refusal(&cand(&g, mj(), Some(info(None, &[]))), "rac1", "Ratchet & Clank").is_none(), "this game's own serial folder");
+        assert!(pack_refusal(&cand(&f, mj(), Some(info(Some("rac2"), &["SCES-51607"]))), "rac2", "Ratchet & Clank 2").is_none());
+        assert!(pack_refusal(&cand(&f, mj(), Some(info(None, &[]))), "rac2", "Ratchet & Clank 2").is_none(), "no game line = any game the game takes");
+        let s = ["omni-mod.json", "mod.json"];
+        assert!(pack_refusal(&cand(&s, mj(), Some(info(Some("rac1"), &[]))), "rac2", "Ratchet & Clank 2").is_none(), "script mods are judged by their games list in the row");
+        // L66-2: a nested manifest does not exempt the pack
+        let n = ["mod.json", "extras/omni-mod.json", "textures/0123456789abcdef-00000007.png"];
+        assert!(pack_refusal(&cand(&n, mj(), Some(info(Some("rac1"), &[]))), "rac2", "Ratchet & Clank 2").is_some(), "nested omni-mod.json");
+        let n = ["mod.json", "x/openrac-mod.json", "textures/0123456789abcdef-00000007.png"];
+        assert!(pack_refusal(&cand(&n, mj(), Some(info(Some("rac1"), &[]))), "rac2", "Ratchet & Clank 2").is_some(), "nested openrac-mod.json");
+        let n = ["mod.json", "openrac-mod.json"];
+        assert!(pack_refusal(&cand(&n, mj(), Some(info(Some("rac1"), &[]))), "rac2", "Ratchet & Clank 2").is_none(), "root manifest still exempts");
+        // L66-3: the mod.json names this game: serials / serial folders of the other game do not overrule it
+        assert!(pack_refusal(&cand(&f, mj(), Some(info(Some("rac2"), &["SCUS-97199"]))), "rac2", "Ratchet & Clank 2").is_none());
+        let g2 = ["mod.json", "textures/SCES-50916/0123456789abcdef-00000007.png"];
+        assert!(pack_refusal(&cand(&g2, mj(), Some(info(Some("rac2"), &[]))), "rac2", "Ratchet & Clank 2").is_none());
+        // Ln1-67 / n1-68L: through `analyze` on real entry lists. An own-game mod.json above a serial folder is a ModJson layout
+        let ent = |ps: &[&str]| -> Vec<Entry> { ps.iter().map(|p| Entry { path: p.to_string(), raw: p.to_string(), size: 1 }).collect() };
+        let from = |ps: &[&str], info: Option<ModInfo>| {
+            let d = crate::mods::detect::analyze(&ent(ps), "x");
+            Candidate { source: Source::Dir(std::path::PathBuf::from("x")), detected: d, info, root_script: false }
+        };
+        let own = ["mod.json", "SCES-50916/replacements/0123456789abcdef-00000007.png"];
+        let c = from(&own, Some(info(Some("rac2"), &[])));
+        assert!(matches!(c.detected.layout, Layout::ModJson { .. }), "{:?}", c.detected.layout);
+        assert!(pack_refusal(&c, "rac2", "Ratchet & Clank 2").is_none(), "own-game mod.json beats the serial folder");
+        let deep = ["Pack/SCES-50916/mod.json", "Pack/SCES-50916/replacements/0123456789abcdef-00000007.png"];
+        let c = from(&deep, None);
+        assert!(matches!(c.detected.layout, Layout::Pcsx2 { .. }), "{:?}", c.detected.layout);
+        assert!(pack_refusal(&c, "rac2", "Ratchet & Clank 2").is_some(), "a deep mod.json is never read: the serial refuses");
+        // m1-68L: the exemption is for a ModJson pack whose root manifest parses as a script mod, never a PCSX2 layout
+        let mut c = cand(&["omni-mod.json", "replacements/SCES-50916/0123456789abcdef-00000007.png"], Layout::Pcsx2 { prefix: "replacements".into(), serial: None, loose: false }, None);
+        c.root_script = true;
+        assert!(pack_refusal(&c, "rac2", "Ratchet & Clank 2").is_some(), "a manifest inside a PCSX2 layout does not exempt it");
+        let n = ["mod.json", "omni-mod.json"];
+        let mut c = cand(&n, mj(), Some(info(Some("rac1"), &[])));
+        c.root_script = false;
+        assert!(pack_refusal(&c, "rac2", "Ratchet & Clank 2").is_some(), "a data-pack / broken manifest does not exempt it");
+        // n2-68L: a serial folder written with a backslash or mixed separators is still found
+        for p in ["textures\\SCES-50916\\x.png", "textures/SCES-50916\\x.png", "textures\\SCES-50916/x.png"] {
+            let c = cand(&["mod.json", p], mj(), Some(info(None, &[])));
+            assert!(pack_refusal(&c, "rac2", "Ratchet & Clank 2").is_some(), "{p}");
+        }
+        let n = ["mod.json", "extras\\omni-mod.json", "textures/0123456789abcdef-00000007.png"];
+        assert!(pack_refusal(&cand(&n, mj(), Some(info(Some("rac1"), &[]))), "rac2", "Ratchet & Clank 2").is_some(), "nested backslash omni-mod.json");
+        let n = ["mod.json", "extras/sub\\omni-mod.json"];
+        assert!(pack_refusal(&cand(&n, mj(), Some(info(Some("rac1"), &[]))), "rac2", "Ratchet & Clank 2").is_some(), "mixed separators");
+        // L66-3: a script-kind mod.json of the other game says "mod", not "texture pack"
+        let mut sk = info(Some("rac1"), &[]);
+        sk.kind = "script".into();
+        let t = pack_refusal(&cand(&f, mj(), Some(sk)), "rac2", "Ratchet & Clank 2").expect("script mod of rac1");
+        assert!(t.starts_with("This mod is made for") && !t.contains("texture pack"), "{t}");
+    }
+
+    /// REVIEW_B66 L66-1: the unlisted-folders line names the folders.
+    #[test]
+    fn the_unlisted_line_names_the_folders() {
+        let t = super::unlisted_line(&["RC2 HD #2".to_string(), " My".to_string()]);
+        assert!(t.contains("rename the folder") && t.contains("RC2 HD #2,  My"), "{t}");
+    }
+
+    /// REVIEW_B65 Lm-C: the block reason is shown, not the region note.
+    #[test]
+    fn a_row_shows_why_it_cannot_be_switched_on_before_the_region_note() {
+        let (b, w) = (Some("made for another game".to_string()), Some("Made for SCUS-97268".to_string()));
+        assert_eq!(row_note(&b, &w), b.as_ref());
+        assert_eq!(row_note(&None, &w), w.as_ref());
+        assert_eq!(row_note(&None, &None), None);
+    }
+
+    #[test]
+    fn a_pcsx2_pack_belongs_to_the_installs_game() {
+        assert_eq!(import_game(false, "rac1", None).as_deref(), Some("rac1"));
+        assert_eq!(import_game(false, "rac2", None).as_deref(), Some("rac2"));
+        assert_eq!(import_game(true, "rac1", None), None, "a pack with its own mod.json keeps its game");
+        assert_eq!(import_game(true, "rac2", Some("SCUS-97199")), None);
+    }
+
+    /// REVIEW_B63 M1: the detected serial decides the game; the pack of the other game is marked with its own game.
+    #[test]
+    fn the_serial_decides_the_game() {
+        assert_eq!(import_game(false, "rac2", Some("SCES-50916")).as_deref(), Some("rac1"));
+        assert_eq!(import_game(false, "rac2", Some("scus-97199")).as_deref(), Some("rac1"));
+        assert_eq!(import_game(false, "rac1", Some("SCUS-97268")).as_deref(), Some("rac2"));
+        assert_eq!(import_game(false, "rac2", Some("SCES-51607")).as_deref(), Some("rac2"));
+        assert_eq!(import_game(false, "rac2", Some("SLUS-00000")).as_deref(), Some("rac2"), "unknown serial: this install's game");
+    }
+
+    /// REVIEW_B64 LM1-a: a pack of the other game is refused with a true text, never copied into this install.
+    #[test]
+    fn a_pack_of_the_other_game_is_refused_with_a_true_text() {
+        let g = refused_game(Some("SCES-50916"), "rac2").expect("an R&C 1 pack on an R&C 2 install");
+        assert_eq!(g.id, "rac1");
+        let t = refusal_text(g, "Ratchet & Clank 2");
+        assert!(t.contains("not for Ratchet & Clank 2") && t.contains("Add it on the Ratchet & Clank page") && !t.contains("is added"), "{t}");
+        assert!(refused_game(Some("scus-97268"), "rac1").is_some());
+        assert!(refused_game(Some("SCES-51607"), "rac2").is_none() && refused_game(None, "rac2").is_none() && refused_game(Some("SLUS-00000"), "rac2").is_none());
+        assert!(refused_game(Some("SCPS-15037"), "rac2").is_some(), "another release of the same game is known, too");
     }
 }

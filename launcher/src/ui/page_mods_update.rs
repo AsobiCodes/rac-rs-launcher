@@ -190,7 +190,8 @@ impl App {
 
     /// Is the first script mod in `FEATURED` form the launcher can offer (the game knows script mods)?
     fn mods_featured_wanted(&self) -> bool {
-        self.info.installed && gating::available(&self.info.local_version, gating::SCRIPT_MODS)
+        // the featured mods (Arsenal Mastery) are R&C1 mods
+        self.info.installed && !self.is_rac2() && gating::available(&self.info.local_version, gating::SCRIPT_MODS)
     }
 
     fn mods_featured_missing(&self, id: &str) -> bool {

@@ -14,6 +14,7 @@ pub mod loader_update;
 pub mod script;
 pub mod semver;
 pub mod settings;
+pub mod texname;
 pub mod update;
 
 use crate::platform;
@@ -40,8 +41,10 @@ pub struct ModInfo {
     pub version: String,
     #[serde(default)]
     pub description: String,
-    #[serde(default = "rac1")]
-    pub game: String,
+    /// The game this mod is for. None = no "game" key in mod.json = any game (the game reads it the same way; a value that is not a
+    /// string is ignored too); it is left out of the file again when written. An explicit "" or "any" is a game the game refuses.
+    #[serde(default, deserialize_with = "de_game", skip_serializing_if = "Option::is_none")]
+    pub game: Option<String>,
     #[serde(default = "textures")]
     pub kind: String,
     #[serde(default)]
@@ -50,11 +53,16 @@ pub struct ModInfo {
     pub source: String,
 }
 
+/// The "game" key the way the game reads it (`parse_mod_json`): a string is kept as it is (even ""), anything else counts as no key.
+fn de_game<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    Ok(match serde_json::Value::deserialize(d)? {
+        serde_json::Value::String(s) => Some(s),
+        _ => None,
+    })
+}
+
 fn one() -> u32 {
     1
-}
-fn rac1() -> String {
-    "rac1".into()
 }
 fn textures() -> String {
     "textures".into()
@@ -115,7 +123,19 @@ impl ModEntry {
             Err(e) => Some(format!("mod.json could not be read ({e})")),
             Ok(i) if i.format != 1 => Some("needs a newer version of the launcher".to_string()),
             Ok(i) if !KNOWN_KINDS.contains(&i.kind.as_str()) => Some("needs a newer version".to_string()),
-            Ok(i) if i.game != game_id && !self.script.as_ref().is_some_and(|m| m.games.contains_key(game_id)) => Some(format!("made for another game ({})", i.game)),
+            Ok(i) if i.game.as_deref().is_some_and(|g| g != game_id) && !self.script.as_ref().is_some_and(|m| m.games.contains_key(game_id)) => {
+                let g = i.game.as_deref().unwrap_or("");
+                if self.is_script() {
+                    // a script mod has no "game line": its omni-mod.json lists games; a key of another port is simply another game
+                    Some(format!("made for another game ({})", crate::games::game_label(g)))
+                } else {
+                    // the game accepts only its own id (or no game line at all): "" and "any" are refused there, so they are refused here
+                    match crate::games::game_by_id(g) {
+                        Some(_) => Some(format!("made for another game ({})", crate::games::game_label(g))),
+                        None => Some(format!("mod.json says game \"{g}\"; the game accepts only \"{game_id}\" there, or no game line")),
+                    }
+                }
+            }
             Ok(_) => None,
         }
     }
@@ -125,6 +145,15 @@ impl ModEntry {
         let (Ok(i), Some(d)) = (&self.info, disc_serial) else { return None };
         if i.serials.is_empty() || i.serials.iter().any(|s| s.eq_ignore_ascii_case(d)) {
             return None;
+        }
+        // a pack of the other GAME is no "other region" case; the row says so itself when it cannot be switched on for this game
+        let disc_game = crate::games::game_of_serial(d).map(|g| g.id);
+        let other_game = disc_game.is_some() && i.serials.iter().all(|s| crate::games::game_of_serial(s).map(|g| g.id).is_some_and(|g| Some(g) != disc_game));
+        if other_game {
+            return match disc_game.and_then(|g| self.cannot_enable(g)) {
+                Some(_) => None,
+                None => Some(format!("Made for {} (another game), not for this one; your disc is {}.", i.serials.join(", "), d)),
+            };
         }
         Some(format!("Made for {}; your disc is {}. {}", i.serials.join(", "), d, OTHER_REGION_NOTE))
     }
@@ -142,6 +171,8 @@ pub struct ModStore {
     pub masters: Masters,
     /// Lines of active.txt that the launcher did not write: kept and written back.
     kept: active::Kept,
+    /// Folders of the mods folder that the game cannot list (a '#' or outer spaces in the name, ...): the page tells the player to rename them.
+    pub unlisted: Vec<String>,
 }
 
 /// The tick of mod `id` among `entries`.
@@ -165,7 +196,7 @@ fn script_entry(folder: &str, dir: &Path, file: &Path, seen: &[ModEntry]) -> Opt
             if seen.iter().any(|e| e.id == m.id) {
                 return Some(bad_script(folder, dir, format!("another mod folder already has the id \"{}\"", m.id)));
             }
-            let game = if m.games.contains_key("rac1") { "rac1".to_string() } else { m.games.keys().next().cloned().unwrap_or_default() };
+            let game = if m.games.contains_key("rac1") { Some("rac1".to_string()) } else { m.games.keys().next().cloned() };
             let info = ModInfo {
                 format: 1,
                 id: m.id.clone(),
@@ -183,8 +214,49 @@ fn script_entry(folder: &str, dir: &Path, file: &Path, seen: &[ModEntry]) -> Opt
     }
 }
 
+/// A folder without mod.json that the game treats as a texture pack: the game's rule (engine `texpack\layout.rs` `textures_dir` /
+/// `has_replacements`): a `textures` folder, else a file with a PCSX2 replacement name (png / dds) within 7 levels and 4000 entries.
+fn holds_textures(dir: &Path) -> bool {
+    if dir.join("textures").is_dir() {
+        return true;
+    }
+    let (mut left, mut level) = (4000usize, vec![dir.to_path_buf()]);
+    for _ in 0..=6 {
+        let mut next = Vec::new();
+        for d in level {
+            let Ok(rd) = std::fs::read_dir(&d) else { continue };
+            for e in rd.flatten() {
+                left = match left.checked_sub(1) {
+                    Some(l) => l,
+                    None => return false,
+                };
+                let Ok(ft) = e.file_type() else { continue };
+                if ft.is_dir() {
+                    next.push(e.path());
+                } else if texname::is_replacement_name(&e.file_name().to_string_lossy()) {
+                    return true;
+                }
+            }
+        }
+        level = next;
+    }
+    false
+}
+
+/// The entry of a texture pack folder that has no mod.json: kind textures, for any game, named by its folder.
+fn bare_pack(id: &str, dir: &Path) -> ModEntry {
+    let info = ModInfo { format: 1, id: id.to_string(), name: id.to_string(), author: String::new(), version: String::new(), description: "Texture pack folder without a mod.json.".to_string(), game: None, kind: "textures".to_string(), serials: Vec::new(), source: String::new() };
+    ModEntry { id: id.to_string(), dir: dir.to_path_buf(), info: Ok(info), script: None, manifest_file: "" }
+}
+
 fn bad_script(folder: &str, dir: &Path, why: String) -> ModEntry {
     ModEntry { id: folder.to_string(), dir: dir.to_path_buf(), info: Err(why), script: None, manifest_file: script::FILE }
+}
+
+/// Whether a folder name can be a listed mod, the game's way (engine `store.rs` `listable_id`): no leading '.', no path characters or
+/// ':', not a `.tmp` leftover, no '#' (it would start a comment in active.txt) and no outer spaces (they are trimmed away).
+pub fn listable_id(id: &str) -> bool {
+    !id.is_empty() && !id.starts_with('.') && !id.contains(['/', '\\', ':', '\0']) && !id.ends_with(".tmp") && !id.contains('#') && id.trim() == id
 }
 
 pub fn parse_active(text: &str) -> Vec<String> {
@@ -215,6 +287,7 @@ impl ModStore {
     pub fn load_with(dir: &Path, active_file: &Path) -> ModStore {
         let text = std::fs::read(active_file).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
         let mut entries = Vec::new();
+        let mut unlisted: Vec<String> = Vec::new();
         if let Ok(rd) = std::fs::read_dir(dir) {
             // folder-name order, not the file system's: with two mods of the same id the first folder always wins (NTFS lists A-Z, ext4 by hash)
             let mut dirs: Vec<std::fs::DirEntry> = rd.flatten().collect();
@@ -225,7 +298,10 @@ impl ModStore {
                     continue;
                 }
                 let id = e.file_name().to_string_lossy().to_string();
-                if id.starts_with('.') || id.ends_with(".tmp") {
+                if !listable_id(&id) {
+                    if !id.starts_with('.') && !id.ends_with(".tmp") {
+                        unlisted.push(id);
+                    }
                     continue;
                 }
                 let (mj, oj) = (p.join("mod.json"), script::manifest_in(&p));
@@ -236,6 +312,10 @@ impl ModStore {
                     }
                 }
                 if !mj.is_file() {
+                    // the game's rule (engine texpack `load_active`): a folder without mod.json that holds textures is a texture pack
+                    if holds_textures(&p) {
+                        entries.push(bare_pack(&id, &p));
+                    }
                     continue;
                 }
                 let info = std::fs::read(&mj).map_err(|e| e.to_string()).and_then(|b| serde_json::from_slice::<ModInfo>(&b).map_err(|e| e.to_string()));
@@ -244,7 +324,7 @@ impl ModStore {
         }
         entries.sort_by(|a, b| a.name().to_lowercase().cmp(&b.name().to_lowercase()));
         let parsed = active::parse(&text, &|id| master_in(&entries, id));
-        ModStore { dir: dir.to_path_buf(), entries, active: parsed.ids, active_file: active_file.to_path_buf(), masters: parsed.masters, kept: parsed.kept }
+        ModStore { dir: dir.to_path_buf(), entries, active: parsed.ids, active_file: active_file.to_path_buf(), masters: parsed.masters, kept: parsed.kept, unlisted }
     }
 
     /// The master tick that governs mod `id` (None = not installed, or its mod.json cannot be read).
@@ -537,6 +617,18 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    /// REVIEW_B65 Lm-B: a script mod whose `games` has only a key of another port gets a true text (no "mod.json says"), as before build 65.
+    #[test]
+    fn a_script_mod_of_another_port_says_made_for_another_game() {
+        let d = scratch("script_other");
+        write_script(&d, "other-port", &ARSENAL.replacen("\"rac1\": [", "\"rac9\": [", 1));
+        let s = ModStore::load(&d);
+        let why = s.get("arsenal-mastery").expect("listed").cannot_enable("rac1").expect("not for rac1");
+        assert_eq!(why, "made for another game (rac9)");
+        assert!(s.get("arsenal-mastery").unwrap().cannot_enable("rac9").is_none());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     #[test]
     fn script_mods_are_listed_by_their_manifest_id_next_to_texture_packs() {
         let d = scratch("script");
@@ -581,11 +673,7 @@ mod tests {
         write_mod(&d, "t2", "textures", "", "rac1");
         write_script(&d, "arsenal-mastery", ARSENAL);
         write_script(&d, "other-id", &ARSENAL.replace("arsenal-mastery", "other-id"));
-        std::fs::write(d.join("active.txt"), "t1
-arsenal-mastery
-t2
-other-id
-").unwrap();
+        std::fs::write(d.join("active.txt"), "t1\narsenal-mastery\nt2\nother-id\n").unwrap();
         let mut s = ModStore::load(&d);
         s.move_by("t1", 1);
         assert_eq!(s.active, vec!["t2", "arsenal-mastery", "t1", "other-id"], "t1 swaps with t2, not with the script mod between them");
@@ -606,6 +694,129 @@ other-id
         let s = ModStore { dir: d.clone(), ..Default::default() };
         assert_eq!(s.unique_id("pack"), "pack-2");
         assert_eq!(s.unique_id("New Pack"), "new-pack");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// REVIEW_B63 m2: a folder with textures but no mod.json is listed as a texture pack (the game's rule), so the master tick holds it back.
+    #[test]
+    fn a_folder_without_mod_json_that_holds_textures_is_a_pack() {
+        let d = scratch("barepack");
+        std::fs::create_dir_all(d.join("bare/textures")).unwrap();
+        std::fs::create_dir_all(d.join("loose/deep")).unwrap();
+        std::fs::write(d.join("loose/deep/0123456789abcdef-00000007.png"), b"x").unwrap();
+        std::fs::create_dir_all(d.join("docs")).unwrap();
+        std::fs::write(d.join("docs/readme.txt"), b"x").unwrap();
+        std::fs::write(d.join("active.txt"), "bare\nloose\n").unwrap();
+        let mut s = ModStore::load(&d);
+        let ids: Vec<&str> = s.entries.iter().map(|e| e.id.as_str()).collect();
+        assert_eq!(ids, vec!["bare", "loose"], "docs has no textures");
+        assert_eq!(s.master_of("bare"), Some(Master::Textures));
+        assert!(s.entries[0].cannot_enable("rac2").is_none() && s.entries[0].cannot_enable("rac1").is_none(), "no game = any game");
+        s.set_master(Master::Textures, false);
+        s.save().unwrap();
+        let t = std::fs::read_to_string(d.join("active.txt")).unwrap();
+        assert!(t.contains("# bare") && t.contains("# loose"), "the tick holds the bare packs back: {t}");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// REVIEW_B63 m1: a mod.json without "game" stays "any game": not rewritten as rac1, enabled on either game, written back without the key.
+    #[test]
+    fn a_mod_json_without_game_is_any_game_and_stays_so() {
+        let d = scratch("nogame");
+        std::fs::create_dir_all(d.join("p")).unwrap();
+        std::fs::write(d.join("p/mod.json"), r#"{"format":1,"id":"p","name":"P","kind":"textures"}"#).unwrap();
+        let s = ModStore::load(&d);
+        let i = s.entries[0].info.as_ref().unwrap();
+        assert_eq!(i.game, None);
+        assert!(s.entries[0].cannot_enable("rac1").is_none() && s.entries[0].cannot_enable("rac2").is_none());
+        assert!(!serde_json::to_string_pretty(i).unwrap().contains("game"), "written back without a game key");
+        write_mod(&d, "other", "textures", "", "rac1");
+        let e = ModStore::load(&d);
+        let why = e.get("other").unwrap().cannot_enable("rac2").unwrap();
+        assert!(why.contains("Ratchet & Clank") && !why.contains("(rac1)"), "names the game, not the id: {why}");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    const IMG: &str = "0123456789abcdef-00000007.png";
+
+    fn put(d: &Path, rel: &str) {
+        let p = d.join(rel);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, b"x").unwrap();
+    }
+
+    /// REVIEW_B64 Lm2-a: the game's rule: PCSX2-named files within 7 levels; a preview.png / icon.png folder is no pack.
+    #[test]
+    fn a_bare_pack_follows_the_games_rule() {
+        let d = scratch("bare_rule");
+        put(&d, "Foo-v1/Foo/icon.png");
+        put(&d, "Foo-v1/Foo/omni-mod.json.txt");
+        put(&d, "shots/preview.png");
+        put(&d, &format!("deep6/a/b/c/d/e/f/{IMG}")); // 6 folders under the pack: the game finds it
+        put(&d, &format!("deep7/a/b/c/d/e/f/g/{IMG}")); // 7 folders under: beyond the game's depth
+        put(&d, &format!("mip/1a077a665f7258d-bddb5bfecca73b34-00005dd3-mip1.png"));
+        let s = ModStore::load(&d);
+        let ids: Vec<&str> = s.entries.iter().map(|e| e.id.as_str()).collect();
+        assert_eq!(ids, vec!["deep6"], "{ids:?}");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// REVIEW_B64 Lm2-b: ids the game cannot list are not listed; a folder name with inner spaces keeps its switch through a tick round trip.
+    #[test]
+    fn bare_pack_ids_are_the_games_and_spaced_names_keep_their_switch() {
+        assert!(listable_id("SCUS-97268 RC2 v.8") && !listable_id("RC2 HD #2") && !listable_id(" lead") && !listable_id("trail ") && !listable_id("x.tmp") && !listable_id(".hid"));
+        let d = scratch("spaced");
+        put(&d, &format!("SCUS-97268 RC2 v.8/textures/{IMG}"));
+        put(&d, &format!("RC2 HD #2/textures/{IMG}"));
+        put(&d, &format!("plain/textures/{IMG}"));
+        std::fs::write(d.join("active.txt"), "SCUS-97268 RC2 v.8\nplain\n").unwrap();
+        let mut s = ModStore::load(&d);
+        let ids: Vec<&str> = s.entries.iter().map(|e| e.id.as_str()).collect();
+        assert_eq!(ids, vec!["plain", "SCUS-97268 RC2 v.8"], "the '#' folder is not listed: {ids:?}");
+        assert_eq!(s.unlisted, vec!["RC2 HD #2".to_string()], "but the player is told (REVIEW_B65 n8)");
+        s.set_master(Master::Textures, false);
+        s.save().unwrap();
+        let off = read(&d.join("active.txt"));
+        assert!(off.contains("# SCUS-97268 RC2 v.8\n") && parse_active(&off).is_empty(), "{off}");
+        let mut s2 = ModStore::load(&d);
+        assert!(s2.is_enabled("SCUS-97268 RC2 v.8") && s2.is_enabled("plain"), "still switched on per pack: {:?}", s2.active);
+        s2.set_master(Master::Textures, true);
+        s2.save().unwrap();
+        let back = ModStore::load(&d);
+        assert!(back.is_loaded("SCUS-97268 RC2 v.8"), "switched back on: {}", read(&d.join("active.txt")));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// REVIEW_B64 Lm1-a: only a MISSING game key is any game; "any" and "" are refused like the game does, a non-string is ignored.
+    #[test]
+    fn game_any_and_empty_are_refused_as_the_game_does() {
+        let d = scratch("gameany");
+        for (id, game) in [("a", r#","game":"any""#), ("e", r#","game":"""#), ("n", ""), ("num", r#","game":5"#), ("mine", r#","game":"rac2""#)] {
+            std::fs::create_dir_all(d.join(id)).unwrap();
+            std::fs::write(d.join(id).join("mod.json"), format!(r#"{{"format":1,"id":"{id}","kind":"textures"{game}}}"#)).unwrap();
+        }
+        let s = ModStore::load(&d);
+        let why = |id: &str| s.get(id).unwrap().cannot_enable("rac2");
+        assert!(why("a").unwrap().contains("\"any\"") && why("a").unwrap().contains("\"rac2\""), "{:?}", why("a"));
+        assert!(why("e").unwrap().contains("game \"\""), "{:?}", why("e"));
+        assert!(why("n").is_none() && why("num").is_none() && why("mine").is_none());
+        assert!(s.get("a").unwrap().cannot_enable("rac1").is_some() && s.get("n").unwrap().cannot_enable("rac1").is_none());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// REVIEW_B64 LM1-b: the other-game serial note shows whenever the row does not already say it is for another game.
+    #[test]
+    fn the_other_game_note_shows_when_nothing_else_warns() {
+        let d = scratch("serial_other");
+        write_mod(&d, "r1", "textures", r#""SCES-50916""#, "rac1");
+        write_mod(&d, "r2", "textures", r#""SCES-50916""#, "rac2");
+        std::fs::create_dir_all(d.join("n")).unwrap();
+        std::fs::write(d.join("n/mod.json"), r#"{"format":1,"id":"n","serials":["SCES-50916"]}"#).unwrap();
+        let s = ModStore::load(&d);
+        assert!(s.get("r1").unwrap().serial_warning(Some("SCES-51607")).is_none(), "the row already says another game");
+        let w = s.get("r2").unwrap().serial_warning(Some("SCES-51607")).unwrap();
+        assert!(w.contains("SCES-50916") && w.contains("another game"), "{w}");
+        assert!(s.get("n").unwrap().serial_warning(Some("SCES-51607")).is_some());
         let _ = std::fs::remove_dir_all(&d);
     }
 }

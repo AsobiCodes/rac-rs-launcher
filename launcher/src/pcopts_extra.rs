@@ -82,6 +82,10 @@ pub const EXTRA_KEYS: &[ExtraKey] = &[
     ExtraKey { key: "brightness", values: PICTURE_STEPS, default: "50", unwritten: Some("50") },
     ExtraKey { key: "contrast", values: PICTURE_STEPS, default: "50", unwritten: Some("50") },
     ExtraKey { key: "subtitles", values: OFF_ON, default: "off", unwritten: None },
+    // R&C 2 v0.2 (rac2 hud_layout.rs, build 62): HUD shape, no line = Square (the game removes the line for it)
+    ExtraKey { key: "hudshape", values: &["square", "ps2"], default: "square", unwritten: Some("square") },
+    // R&C 2 v0.2 (rac2 modern_rows_aim.rs, build 60): Reticle aiming, no line = On (the game writes only `reticle=off`)
+    ExtraKey { key: "reticle", values: ON_OFF, default: "on", unwritten: Some("on") },
 ];
 
 /// The HUD scale slider (`hudscale=75..150` in steps of 5, no line = 100, the game removes the line at 100).
@@ -129,6 +133,8 @@ pub fn read(e: &ExtraKey, raw: Option<&str>) -> &'static str {
         // the game reads `70%` and ` 70 `, snaps to 5; snapped to the nearest step of 5; not a number = 50
         "brightness" | "contrast" => v.trim_end_matches('%').trim().parse::<u32>().ok().and_then(|n| nearest(e.values, n.min(100))),
         "wheelmouse" if v == "1" || v == "true" => Some("on"),
+        // rac2 modern_rows_aim.rs `option_on`: Off only for off / 0 / false, everything else On (hudshape needs no arm: the game reads only `ps2` as off-square, as `found` does)
+        "reticle" if matches!(v.as_str(), "0" | "false") => Some("off"),
         // these read On only for `on` (supporters, qspause, autogadget, wheelmouse) or Off only for `off` (underwater): the default covers the rest
         _ => found(&v),
     };
@@ -258,6 +264,23 @@ brightness=60
         assert_eq!(o.to_text(), "version=1\nscene_msaa=4x\n");
         write(&mut o, e, "upscaler_off");
         assert_eq!(o.to_text(), "version=1\n", "the default removes the line");
+    }
+
+    /// N6 (build 62 review): hand-edited spellings read like the game (hud_layout.rs `square`: only `ps2` in any case turns the square
+    /// shape off; modern_rows_aim.rs `option_on`: only off / 0 / false in any case turn the reticle off).
+    #[test]
+    fn hudshape_and_reticle_read_like_the_game() {
+        assert_eq!([r("hudshape", None), r("hudshape", Some("PS2")), r("hudshape", Some(" ps2 ")), r("hudshape", Some("square")), r("hudshape", Some("x"))], ["square", "ps2", "ps2", "square", "square"]);
+        assert_eq!([r("reticle", None), r("reticle", Some("0")), r("reticle", Some("false")), r("reticle", Some("OFF")), r("reticle", Some(" Off "))], ["on", "off", "off", "off", "off"]);
+        assert_eq!([r("reticle", Some("on")), r("reticle", Some("1")), r("reticle", Some("yes")), r("reticle", Some(""))], ["on", "on", "on", "on"]);
+        // what the launcher writes is unchanged: `off` is written, On removes the line
+        let mut o = Options::parse("version=1
+reticle=0
+");
+        write(&mut o, extra_key("reticle").unwrap(), "off");
+        assert_eq!(o.extra("reticle"), Some("off"));
+        write(&mut o, extra_key("reticle").unwrap(), "on");
+        assert_eq!(o.extra("reticle"), None);
     }
 
     #[test]

@@ -16,32 +16,10 @@ pub struct Entry {
     pub size: u64,
 }
 
-fn is_hex(s: &str, max: usize) -> bool {
-    !s.is_empty() && s.len() <= max && s.bytes().all(|b| b.is_ascii_hexdigit())
-}
-
-/// `r<W>x<H>` (decimal) or the old `r<hex>` region field.
-fn is_region(s: &str) -> bool {
-    let Some(r) = s.strip_prefix('r') else { return false };
-    if let Some((w, h)) = r.split_once('x') {
-        return !w.is_empty() && !h.is_empty() && w.bytes().all(|b| b.is_ascii_digit()) && h.bytes().all(|b| b.is_ascii_digit());
-    }
-    is_hex(r, 16)
-}
-
 /// The file name (no folders) of a loadable PCSX2 replacement texture.
+/// One rule for the whole launcher: the game's (`texname::is_replacement_name`).
 pub fn texture_name_ok(file_name: &str) -> bool {
-    let Some((stem, ext)) = file_name.rsplit_once('.') else { return false };
-    if !(ext.eq_ignore_ascii_case("png") || ext.eq_ignore_ascii_case("dds")) {
-        return false;
-    }
-    let p: Vec<&str> = stem.split('-').collect();
-    match p.as_slice() {
-        [h, bits] => is_hex(h, 16) && is_hex(bits, 8),
-        [h, mid, bits] => is_hex(h, 16) && (is_hex(mid, 16) || is_region(mid)) && is_hex(bits, 8),
-        [h, clut, reg, bits] => is_hex(h, 16) && is_hex(clut, 16) && is_region(reg) && is_hex(bits, 8),
-        _ => false,
-    }
+    super::texname::is_replacement_name(file_name)
 }
 
 /// `SCES-50916` style.
@@ -163,7 +141,7 @@ pub fn make_info(id: &str, name: &str, d: &Detected) -> ModInfo {
         author: String::new(),
         version: "1.0".to_string(),
         description: format!("PCSX2 texture pack, {} files.", d.files.len()),
-        game: "rac1".to_string(),
+        game: Some("rac1".to_string()),
         kind: "textures".to_string(),
         serials: serial.into_iter().collect(),
         source: "pcsx2".to_string(),
@@ -255,7 +233,7 @@ mod tests {
     fn generated_info() {
         let d = analyze(&many("SCES-50916/replacements/", 2), "Pack");
         let i = make_info("pack", "Pack", &d);
-        assert_eq!((i.kind.as_str(), i.source.as_str(), i.game.as_str()), ("textures", "pcsx2", "rac1"));
+        assert_eq!((i.kind.as_str(), i.source.as_str(), i.game.as_deref().unwrap_or("")), ("textures", "pcsx2", "rac1"));
         assert_eq!(i.serials, vec!["SCES-50916".to_string()]);
     }
 }

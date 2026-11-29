@@ -2,6 +2,7 @@
 //! re-read when its modification time changes). The row icons are the bundled pictures (ach_icons.rs); the grade cups of the header card are drawn with the painter.
 use super::state::App;
 use super::theme;
+use crate::gating;
 use crate::achievements::{self, Achievement, Achievements, Filter, Grade, Load};
 use egui::{pos2, Color32, CornerRadius, Painter, Rect, RichText, ScrollArea, Shape, Stroke, Ui, Vec2};
 use std::time::Instant;
@@ -33,9 +34,9 @@ pub fn paint_cup(p: &Painter, rect: Rect, color: Color32) {
 }
 
 /// The entry's icon in a ring of its grade colour (dimmed while locked); the painted cup when there is no picture for its id.
-fn badge(ui: &mut Ui, e: &Achievement, size: f32, ring: Color32) {
+fn badge(ui: &mut Ui, game: &str, e: &Achievement, size: f32, ring: Color32) {
     let (rect, _) = ui.allocate_exact_size(Vec2::splat(size), egui::Sense::hover());
-    if !super::ach_icons::paint(ui, rect, e, ring) {
+    if !super::ach_icons::paint(ui, rect, game, e, ring) {
         paint_cup(ui.painter(), rect, ring);
     }
 }
@@ -48,22 +49,34 @@ fn cup_icon(ui: &mut Ui, size: f32, color: Color32) {
 impl App {
     /// The tab: finds the file of the selected install, re-reads it when it changed, shows it.
     pub fn show_achievements(&mut self, ui: &mut Ui) {
-        let path = achievements::file_path(&self.root, self.rac1());
+        let game = self.rac1();
+        if let Some(n) = gating::achievements_needs_text(game.id, &self.info.local_version) {
+            // an R&C 2 install older than the first version with achievements: a card (as the Mods page has), not a locked tab
+            ui.label(theme::bold("Achievements", 22.0));
+            ui.add_space(4.0);
+            theme::card_colored(ui, theme::ORANGE, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(RichText::new("Achievements need a newer game version.").color(theme::ORANGE).size(14.0));
+                ui.label(theme::muted(n));
+            });
+            return;
+        }
+        let path = achievements::file_path(&self.root, game);
         self.ach.poll(&path, Instant::now());
         ui.ctx().request_repaint_after(achievements::POLL);
-        show_view(ui, &self.ach.load, &mut self.ach_filter);
+        show_view(ui, game.id, &self.ach.load, &mut self.ach_filter);
     }
 }
 
-/// The page for one load result (a free function so the tests can draw it without an `App`).
-pub fn show_view(ui: &mut Ui, load: &Load, filter: &mut Filter) {
+/// The page for one load result of `game`'s list (a free function so the tests can draw it without an `App`).
+pub fn show_view(ui: &mut Ui, game: &str, load: &Load, filter: &mut Filter) {
     ui.label(theme::bold("Achievements", 22.0));
     ui.add_space(4.0);
     match load {
         Load::Unread | Load::Missing => {
             theme::card(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(theme::muted(achievements::MSG_MISSING));
+                ui.label(theme::muted(achievements::missing_text(game)));
             });
         }
         Load::Broken(msg) => {
@@ -73,11 +86,11 @@ pub fn show_view(ui: &mut Ui, load: &Load, filter: &mut Filter) {
                 ui.label(theme::muted(achievements::MSG_BROKEN_NOTE));
             });
         }
-        Load::Ok(a) => show_list(ui, a, filter),
+        Load::Ok(a) => show_list(ui, game, a, filter),
     }
 }
 
-fn show_list(ui: &mut Ui, a: &Achievements, filter: &mut Filter) {
+fn show_list(ui: &mut Ui, game: &str, a: &Achievements, filter: &mut Filter) {
     let t = a.totals();
     theme::card(ui, |ui| {
         ui.set_width(ui.available_width());
@@ -103,13 +116,13 @@ fn show_list(ui: &mut Ui, a: &Achievements, filter: &mut Filter) {
     }
     ui.add_space(6.0);
     if a.list.is_empty() {
-        ui.label(theme::muted(achievements::MSG_MISSING));
+        ui.label(theme::muted(achievements::missing_text(game)));
         return;
     }
     let mut shown = 0;
     ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         for e in a.filtered(*filter) {
-            row(ui, e);
+            row(ui, game, e);
             ui.add_space(4.0);
             shown += 1;
         }
@@ -119,12 +132,12 @@ fn show_list(ui: &mut Ui, a: &Achievements, filter: &mut Filter) {
     });
 }
 
-fn row(ui: &mut Ui, e: &Achievement) {
+fn row(ui: &mut Ui, game: &str, e: &Achievement) {
     let dim = |c: Color32| if e.unlocked { c } else { c.gamma_multiply(0.55) };
     theme::card(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal_top(|ui| {
-            badge(ui, e, 52.0, dim(grade_color(e.grade)));
+            badge(ui, game, e, 52.0, dim(grade_color(e.grade)));
             ui.add_space(6.0);
             ui.vertical(|ui| {
                 ui.horizontal(|ui| {
@@ -160,7 +173,7 @@ mod tests {
         theme::install_fonts(&ctx);
         let raw = egui::RawInput { screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), Vec2::new(900.0, 600.0))), ..Default::default() };
         for _ in 0..2 {
-            ctx.run_ui(raw.clone(), |ui| show_view(ui, load, filter)).drop_without_applying_deltas();
+            ctx.run_ui(raw.clone(), |ui| show_view(ui, "rac1", load, filter)).drop_without_applying_deltas();
         }
     }
 

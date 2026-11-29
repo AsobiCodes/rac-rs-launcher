@@ -121,12 +121,22 @@ pub fn open_logs(root: &Path) -> std::io::Result<PathBuf> {
 pub const LOG_HINT: &str = "Reporting a problem? Attach log.txt from the log folder (log.prev.txt if you already restarted the game).";
 /// Where players can support the project (a link in the sidebar and on the Launcher page; opened only on a click).
 pub const SUPPORT_URL: &str = "https://ko-fi.com/asobicodes";
-pub const ISSUES_URL: &str = "https://github.com/AsobiCodes/rac-rs/issues";
+/// "Report a problem" offers both games' issue pages (each game has its own repo, `GameDef.repo`), whichever game page it is on.
+pub const ISSUES_RAC1: &str = "https://github.com/AsobiCodes/rac-rs/issues";
+pub const ISSUES_RAC2: &str = "https://github.com/AsobiCodes/rac-rs2/issues";
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::games::game_by_id;
+
+    #[test]
+    fn report_links_name_each_games_own_repo() {
+        for (id, url) in [("rac1", ISSUES_RAC1), ("rac2", ISSUES_RAC2)] {
+            let (owner, repo) = game_by_id(id).unwrap().repo;
+            assert_eq!(url, format!("https://github.com/{owner}/{repo}/issues"), "{id}");
+        }
+    }
 
     #[test]
     fn card_copies_rotate() {

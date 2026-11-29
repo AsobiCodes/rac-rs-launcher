@@ -14,6 +14,12 @@ pub const SUPPORTED_VERSION: i64 = 1;
 pub const POLL: Duration = Duration::from_secs(1);
 
 pub const MSG_MISSING: &str = "No achievements yet: this game version has none, or you have not started playing.";
+/// R&C 2 (game 0.2.0 and newer writes the file): the same empty page, without "this game version has none".
+pub const MSG_MISSING_RC2: &str = "No achievements yet: you have not started playing, or the game has not written its achievements.json yet. Play for a moment and this page fills in.";
+/// The empty-page text of `game`'s list.
+pub fn missing_text(game: &str) -> &'static str {
+    if game == "rac2" { MSG_MISSING_RC2 } else { MSG_MISSING }
+}
 pub const MSG_BROKEN: &str = "achievements.json could not be read.";
 /// The line under MSG_BROKEN: what the game does with a damaged file (REVIEW_B2 B18; the game keeps the copy and rebuilds from the save data).
 pub const MSG_BROKEN_NOTE: &str = "The game keeps the damaged file as achievements.json.broken, so your old data is still there. It starts again from what your save data holds and writes a new achievements.json. Nothing else is affected.";

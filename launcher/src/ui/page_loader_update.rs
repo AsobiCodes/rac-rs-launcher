@@ -254,7 +254,8 @@ impl App {
     /// The game exe when the card applies: the game is installed, it is 0.4.2 or newer (older ones cannot say which interface they serve,
     /// and the Setup of 0.4.0 / 0.4.1 would overwrite a newer loader), it knows script mods and a loader library is next to the exe.
     fn loader_card_exe(&self) -> Option<PathBuf> {
-        if !self.info.installed || !gating::available(&self.info.local_version, gating::SCRIPT_MODS) || !lu::supported_game(&self.info.local_version) {
+        // the loader update feed and its host-interface query are R&C 1's: never on an R&C 2 install, whatever its version number
+        if self.is_rac2() || !self.info.installed || !gating::available(&self.info.local_version, gating::SCRIPT_MODS) || !lu::supported_game(&self.info.local_version) {
             return None;
         }
         let exe = self.rac1().exe_path(&self.root);

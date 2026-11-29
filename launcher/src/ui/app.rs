@@ -45,7 +45,7 @@ impl LauncherApp {
         for f in dropped {
             let p = f.path().to_path_buf();
             let is_iso = p.extension().map(|e| e.eq_ignore_ascii_case("iso")).unwrap_or(false);
-            if self.app.sel == Sel::Game("rac1") && self.app.tab == Tab::Mods && self.app.info.installed && self.app.view == View::Home {
+            if matches!(self.app.sel, Sel::Game("rac1" | "rac2")) && self.app.tab == Tab::Mods && self.app.info.installed && self.app.view == View::Home {
                 self.app.mods_inspect(&p);
             } else if is_iso && matches!(self.app.view, View::Home | View::Repair) && !self.app.busy() {
                 self.app.set_disc_path(&p.to_string_lossy());

@@ -1,4 +1,4 @@
-//! R&C 2 in the launcher, without a window: an R&C 2 install (its own exe) opens on its own page with Play and Settings only, the Settings
+//! R&C 2 in the launcher, without a window: an R&C 2 install (its own exe) opens on its own page (Play, Settings, Mods, Achievements), the Settings
 //! page shows R&C 2's rows (none of R&C 1's lock-on / wrench rows, no preset selector), a click is written to its pc_options.txt, and
 //! PNGs of the pages go to RAC_LAUNCHER_SHOTS (default `..\shots_rc2`).
 use egui::vec2;
@@ -49,10 +49,10 @@ fn shot(h: &mut Harness<'static, LauncherApp>, name: &str) {
 }
 
 #[test]
-fn an_rc2_folder_opens_as_rc2_with_play_and_settings_only() {
+fn an_rc2_folder_opens_as_rc2_with_play_settings_mods_and_achievements() {
     let _gpu = GPU.lock().unwrap_or_else(|e| e.into_inner());
     let root = rc2_install("play");
-    let mut h = harness(&root, Tab::Mods, 760.0); // a saved Mods tab falls back to Play
+    let mut h = harness(&root, Tab::Play, 760.0);
     h.run();
     {
         let app = &h.state().app;
@@ -60,12 +60,26 @@ fn an_rc2_folder_opens_as_rc2_with_play_and_settings_only() {
         assert_eq!(app.tab, Tab::Play);
         assert!(app.info.local_version == "0.1.0");
     }
-    // the Mods and Achievements tabs are there, greyed out (R&C 2 has neither yet); a click on one changes nothing
+    shot(&mut h, "rc2_play.png");
+    // "Report a problem" offers both games' issue pages (user 2026-11-28), not R&C 1's only
+    assert!(h.query_by_label("Report a problem:").is_some(), "report label");
+    assert!(h.query_by_label("RAC-RS 1").is_some() && h.query_by_label("RAC-RS 2").is_some(), "both report links");
+    // the Achievements tab is open; on this 0.1.0 install it shows the "needs game version 0.2.0" card (not a locked tab)
     assert!(h.query_by_label("Page: Mods").is_some() && h.query_by_label("Page: Achievements").is_some());
+    h.get_by_label("Page: Achievements").click();
+    h.run();
+    assert_eq!(h.state().app.tab, Tab::Achievements);
+    assert!(h.query_by_label_contains("Needs game version 0.2.0 or newer").is_some());
+    shot(&mut h, "rc2_achievements_old.png");
+    h.get_by_label("Page: Play").click();
+    h.run();
+    // the Mods tab opens; on this 0.1.0 install its page says the game needs 0.2.0 for mods (R&C2's own numbers, not R&C1's 0.4.0)
     h.get_by_label("Page: Mods").click();
     h.run();
-    assert_eq!(h.state().app.tab, Tab::Play);
-    shot(&mut h, "rc2_play.png");
+    assert_eq!(h.state().app.tab, Tab::Mods);
+    assert!(h.query_by_label_contains("Needs game version 0.2.0 or newer").is_some());
+    assert!(h.query_by_label_contains("0.4.0").is_none());
+    shot(&mut h, "rc2_mods_old.png");
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -146,5 +160,75 @@ fn library_of_a_game_without_install_shows_only_that_game() {
     assert_eq!(h.state().app.lib_ui.only_game, None);
     assert!(h.query_by_label("Remove from list").is_some(), "the R&C 2 install card is back");
     assert!(h.query_by_label("Game").is_some(), "the game choice is back");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// R&C 2 0.2.0: the Mods tab is open and lists a texture pack that sits in the install's mods folder (a launcher pack with a mod.json,
+/// kind textures, game rac2); no "needs game version" notice.
+#[test]
+fn rc2_0_2_mods_page_lists_a_texture_pack() {
+    let _gpu = GPU.lock().unwrap_or_else(|e| e.into_inner());
+    let root = rc2_install("texpack");
+    for f in ["VERSION", "generated/built_version.txt"] {
+        std::fs::write(root.join(f), "0.2.0\n").unwrap();
+    }
+    let pack = root.join("mods/rc2hdtest");
+    std::fs::create_dir_all(pack.join("textures")).unwrap();
+    std::fs::write(pack.join("textures/0123456789abcdef-00000007.png"), [0x89u8, b'P', b'N', b'G']).unwrap();
+    std::fs::write(
+        pack.join("mod.json"),
+        r#"{"format":1,"id":"rc2hdtest","name":"RC2 HD Test Pack","game":"rac2","kind":"textures","serials":["SCUS-97268"],"source":"pcsx2"}"#,
+    )
+    .unwrap();
+    let mut h = harness(&root, Tab::Mods, 800.0);
+    h.run();
+    assert!(h.state().app.is_rac2() && h.state().app.info.local_version == "0.2.0");
+    assert_eq!(h.state().app.tab, Tab::Mods);
+    assert!(h.query_by_label_contains("Needs game version").is_none(), "0.2.0 opens the Mods page");
+    assert!(h.query_all_by_label_contains("RC2 HD Test Pack").next().is_some(), "the pack is listed");
+    shot(&mut h, "rc2_mods_texture_pack.png");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// An R&C 2 0.2.0 install with an `achievements.json` of the game in its player folder (ids from the game's list, `src/rac2/ach.rs` DEFS):
+/// the tab is open, totals and entries show, and a picture goes to `rc2_achievements.png`.
+#[test]
+fn rc2_0_2_achievements_tab_lists_the_game_file() {
+    let _gpu = GPU.lock().unwrap_or_else(|e| e.into_inner());
+    let root = rc2_install("ach");
+    for f in ["VERSION", "generated/built_version.txt"] {
+        std::fs::write(root.join(f), "0.2.0\n").unwrap();
+    }
+    std::fs::write(
+        root.join("player/achievements.json"),
+        r#"{"version":1,"game":"rac2","updated":"2026-11-27T12:00:00Z","achievements":[
+        {"id":"he_went_commando","name":"He Went Commando","description":"Obtain all the other achievements","grade":"platinum","hidden":false,"unlocked":false},
+        {"id":"platinum_power","name":"Platinum Power","description":"Collect all 40 Platinum Bolts","grade":"gold","hidden":false,"unlocked":false,"progress":12,"progress_max":40},
+        {"id":"nano_max","name":"Nano Max","description":"Max out your nanotech","grade":"silver","hidden":false,"unlocked":true,"unlocked_at":"2026-11-27T11:30:00Z"},
+        {"id":"snow_dan","name":"Snow Dan","description":"A trophy of the game","grade":"bronze","hidden":false,"unlocked":true,"unlocked_at":"2026-11-27T11:45:00Z"},
+        {"id":"a_future_trophy","name":"A Future Trophy","description":"Has no picture yet","grade":"bronze","hidden":false,"unlocked":false}]}"#,
+    )
+    .unwrap();
+    let mut h = harness(&root, Tab::Achievements, 800.0);
+    h.run();
+    assert!(h.state().app.is_rac2() && h.state().app.info.local_version == "0.2.0");
+    assert_eq!(h.state().app.tab, Tab::Achievements, "the tab is open for 0.2.0");
+    assert!(h.query_by_label_contains("Needs game version").is_none());
+    assert!(h.query_by_label_contains("2 of 5 unlocked").is_some(), "totals");
+    for shown in ["Platinum Power", "Nano Max", "A Future Trophy"] {
+        assert!(h.query_all_by_label_contains(shown).next().is_some(), "{shown} is listed");
+    }
+    shot(&mut h, "rc2_achievements.png");
+    // the file the page watches is the game's player folder one
+    let want = root.join("player").join("achievements.json");
+    assert_eq!(rac_rs_launcher::achievements::file_path(&root, rac_rs_launcher::games::game_by_id("rac2").unwrap()), want);
+    // no file yet: the empty page speaks for R&C 2 (no "this game version has none")
+    std::fs::remove_file(&want).unwrap();
+    let mut h2 = harness(&root, Tab::Achievements, 800.0);
+    h2.run();
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    h2.run();
+    assert!(h2.query_by_label_contains("or the game has not written its achievements.json yet").is_some());
+    assert!(h2.query_by_label_contains("this game version has none").is_none());
     let _ = std::fs::remove_dir_all(&root);
 }

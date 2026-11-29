@@ -142,6 +142,43 @@ pub fn needs_text(version: &str, key: &str) -> Option<String> {
     Some(format!("Needs game version {first} or newer (this install is {version}). Update the game to use it."))
 }
 
+/// R&C2's first game version that reads texture packs and script mods from `mods\` (v0.1.x had neither switched on). R&C2 has its own
+/// version numbers, so the R&C1 table above never applies to it.
+pub const RAC2_MODS_FROM: &str = "0.2.0";
+
+/// The release part of a version for the R&C 2 gates: "0.2.0-rc1" counts as 0.2.0 (a pre-release already writes what its release does).
+fn release_of(version: &str) -> &str {
+    version.trim().split(['-', '+']).next().unwrap_or("")
+}
+
+/// The version as shown in a "this install is ..." text ("unknown" when the install has none yet).
+fn shown(version: &str) -> &str {
+    if version.trim().is_empty() { "unknown" } else { version }
+}
+
+/// `needs_text` for a mods feature (`TEXTURE_PACKS`, `SCRIPT_MODS`) of the game `game_id`.
+pub fn mods_needs_text(game_id: &str, version: &str, feature: &str) -> Option<String> {
+    if game_id == "rac2" {
+        return (compare_version(release_of(version), RAC2_MODS_FROM) == Ordering::Less).then(|| format!("Needs game version {RAC2_MODS_FROM} or newer (this install is {}). Update the game to use it.", shown(version)));
+    }
+    needs_text(version, feature)
+}
+
+/// R&C2's first game version that writes `achievements.json` (the v0.1.x releases had no achievements).
+pub const RAC2_ACHIEVEMENTS_FROM: &str = "0.2.0";
+
+/// Why the Achievements tab of this install shows nothing yet (None = the game has achievements; R&C1 always does, its own table
+/// never gated the tab).
+pub fn achievements_needs_text(game_id: &str, version: &str) -> Option<String> {
+    (game_id == "rac2" && compare_version(release_of(version), RAC2_ACHIEVEMENTS_FROM) == Ordering::Less)
+        .then(|| format!("Needs game version {RAC2_ACHIEVEMENTS_FROM} or newer (this install is {}). Update the game to use it.", shown(version)))
+}
+
+/// True when the install of `game_id` at `version` uses the mods feature.
+pub fn mods_available(game_id: &str, version: &str, feature: &str) -> bool {
+    mods_needs_text(game_id, version, feature).is_none()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -213,5 +250,22 @@ mod tests {
         assert!(value_needs_text("0.4.2", "strafe", &strafe).is_none() && value_available("0.2.2", "strafe", "off"));
         assert_eq!(join_labels(&["A", "B", "C"]), "A, B and C");
         assert_eq!(join_labels(&["A"]), "A");
+    }
+
+    #[test]
+    fn mods_are_gated_per_game() {
+        // R&C1: the table (0.4.0); R&C2: its own 0.2.0, never R&C1's numbers
+        assert!(mods_needs_text("rac1", "0.3.1", TEXTURE_PACKS).is_some() && mods_available("rac1", "0.4.0", TEXTURE_PACKS));
+        assert!(mods_needs_text("rac2", "0.1.1", TEXTURE_PACKS).unwrap().contains("0.2.0"));
+        assert!(mods_available("rac2", "0.2.0", TEXTURE_PACKS) && mods_available("rac2", "0.2.0", SCRIPT_MODS));
+        assert!(!mods_available("rac2", "0.1.9", SCRIPT_MODS));
+        assert!(achievements_needs_text("rac2", "0.1.1").unwrap().contains("0.2.0"));
+        assert!(achievements_needs_text("rac2", "0.2.0").is_none() && achievements_needs_text("rac2", "0.10.0").is_none());
+        assert!(achievements_needs_text("rac1", "0.1.0").is_none(), "R&C 1 is never gated here");
+        // REVIEW_B64 nits: a pre-release counts as its release, an empty version reads "unknown"
+        assert!(achievements_needs_text("rac2", "0.2.0-rc1").is_none() && mods_available("rac2", "0.2.0-rc1", TEXTURE_PACKS));
+        assert!(achievements_needs_text("rac2", "0.1.1-rc1").is_some());
+        let t = achievements_needs_text("rac2", "").unwrap();
+        assert!(t.contains("this install is unknown") && !t.contains("is )"), "{t}");
     }
 }

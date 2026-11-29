@@ -124,7 +124,7 @@ pub fn missing_message(libs: &[Lib], os_release: &str) -> String {
     let fam = family(os_release);
     if fam == Family::SteamOs {
         // SteamOS ships these libraries and its system folder is read-only: no package command, a way to the right place instead
-        return format!("{head}SteamOS normally has these libraries already. Start this launcher in Desktop Mode (Steam button > Power > Switch to Desktop), install the latest SteamOS update (Settings > System), then press Play again. If it still says the same, please report it at github.com/AsobiCodes/rac-rs.");
+        return format!("{head}SteamOS normally has these libraries already. Start this launcher in Desktop Mode (Steam button > Power > Switch to Desktop), install the latest SteamOS update (Settings > System), then press Play again. If it still says the same, please report it at github.com/AsobiCodes/rac-rs (Ratchet & Clank 1) or github.com/AsobiCodes/rac-rs2 (Ratchet & Clank 2).");
     }
     format!("{head}Open a terminal and paste this line (it asks for your password), then press Play again:\n\n  {}", install_line(fam, libs, os_release))
 }

@@ -39,8 +39,11 @@ pub const RAC1_DISCS: [DiscDef; 2] = [
     DiscDef { serial: "SCUS-97199", region: "USA", name: "USA v1.00 (SCUS-97199)", size: 4_214_095_872, sha1: "AEE9275384F739C9B24CD5DE6F7E200292DB7B01" },
 ];
 
-/// R&C 2 PAL v1.00 (the only region R&C 2 v0.1 supports; the USA disc comes later).
-pub const RAC2_DISCS: [DiscDef; 1] = [DiscDef { serial: "SCES-51607", region: "PAL / Europe", name: "PAL / Europe v1.00 (SCES-51607)", size: 3_548_545_024, sha1: "5A64211823E62FAF33C0E86F1AD4DF962A028ED0" }];
+/// R&C 2: PAL v1.00 (since v0.1) and USA v2.00 "Going Commando" (since v0.2.0; the only USA version known).
+pub const RAC2_DISCS: [DiscDef; 2] = [
+    DiscDef { serial: "SCES-51607", region: "PAL / Europe", name: "PAL / Europe v1.00 (SCES-51607)", size: 3_548_545_024, sha1: "5A64211823E62FAF33C0E86F1AD4DF962A028ED0" },
+    DiscDef { serial: "SCUS-97268", region: "USA", name: "USA v2.00 (SCUS-97268)", size: 3_824_615_424, sha1: "EEBA0FFF2118B14CBF838E6638EF7AF3E72C0C31" },
+];
 
 pub const GAMES: &[GameDef] = &[
     GameDef {
@@ -90,9 +93,33 @@ pub const GAMES: &[GameDef] = &[
     },
 ];
 
+/// The first R&C 2 game version that runs the USA disc (an older install's setup refuses it).
+pub const RAC2_USA_SINCE: &str = "0.2.0";
+
 impl GameDef {
+    /// This game as an INSTALL of game version `version` can use it: an R&C 2 install older than 0.2.0 knows the PAL disc only
+    /// (its setup would refuse the USA image), so the USA row is dropped. Other games and unknown versions are returned unchanged.
+    pub fn for_version(&self, version: &str) -> GameDef {
+        if self.id == "rac2" && !version.is_empty() && crate::update::compare_version(version, RAC2_USA_SINCE) == std::cmp::Ordering::Less {
+            let all: &'static [DiscDef] = self.discs;
+            GameDef { discs: &all[..1], ..*self }
+        } else {
+            *self
+        }
+    }
+
     pub fn disc_by_size(&self, len: u64) -> Option<&'static DiscDef> {
         self.discs.iter().find(|d| d.size == len)
+    }
+
+    /// The serials of this game's releases whose PCSX2 texture-pack folders the Mods page looks for (`textures\<serial>`): the
+    /// supported discs plus the other regions' (packs are named by texture content, so another region's pack matches most world textures).
+    pub fn pack_serials(&self) -> &'static [&'static str] {
+        match self.id {
+            "rac1" => &["SCES-50916", "SCUS-97199", "SCPS-15037", "SCAJ-20001", "SCPS-19211", "SCPS-19310", "SCPS-19316"],
+            "rac2" => &["SCES-51607", "SCUS-97268", "SCPS-15056", "SCAJ-20052", "SCPS-19302", "SCPS-19317", "SCUS-97513"],
+            _ => &[],
+        }
     }
 
     pub fn disc_by_serial(&self, serial: &str) -> Option<&'static DiscDef> {
@@ -143,6 +170,16 @@ pub fn game_by_id(id: &str) -> Option<&'static GameDef> {
     GAMES.iter().find(|g| g.id == id)
 }
 
+/// The game whose release (or texture-pack folder, `pack_serials`) carries this PS2 serial; None = a serial of no game we know.
+pub fn game_of_serial(serial: &str) -> Option<&'static GameDef> {
+    GAMES.iter().find(|g| g.pack_serials().iter().any(|s| s.eq_ignore_ascii_case(serial)) || g.disc_by_serial(serial).is_some())
+}
+
+/// The name of a game id for a text shown to a player ("Ratchet & Clank 2"); the id itself when unknown.
+pub fn game_label(id: &str) -> String {
+    game_by_id(id).map(|g| g.title.to_string()).unwrap_or_else(|| id.to_string())
+}
+
 /// What the install root holds for one game (a snapshot; `detect` reads the disk).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct InstallInfo {
@@ -154,6 +191,8 @@ pub struct InstallInfo {
     pub iso: Option<PathBuf>,
     pub iso_exists: bool,
     pub disc: Option<&'static DiscDef>,
+    /// The folder holds a VERSION file (read with the rest, so the draw loop never touches the disk for it).
+    pub has_version: bool,
 }
 
 impl InstallInfo {
@@ -238,6 +277,7 @@ pub fn detect(root: &Path, game: &GameDef) -> InstallInfo {
     InstallInfo {
         installed,
         local_version: local_version(root),
+        has_version: root.join("VERSION").is_file(),
         built_version: built,
         iso_exists: meta.is_some(),
         disc: meta.and_then(|m| game.disc_by_size(m.len())),

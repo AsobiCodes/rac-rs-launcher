@@ -56,9 +56,26 @@ pub fn format_size(len: u64) -> String {
 }
 
 /// What `game` wants as a disc, in words: "Ratchet & Clank PAL / Europe v1.00 or USA v1.00".
-fn wanted_text(game: &GameDef) -> String {
-    let regions: Vec<String> = game.discs.iter().map(|d| format!("{} v1.00", d.region)).collect();
-    format!("{} {}", game.title, regions.join(" or "))
+pub fn wanted_text(game: &GameDef) -> String {
+    format!("{} {}", game.title, disc_versions(game))
+}
+
+/// "PAL / Europe v1.00 or USA v2.00": the discs of `game`, from its disc table (no hard-coded version).
+pub fn disc_versions(game: &GameDef) -> String {
+    let v: Vec<String> = game.discs.iter().map(|d| d.name.split(" (").next().unwrap_or(d.region).to_string()).collect();
+    v.join(" or ")
+}
+
+/// "3.3 GB" or "3.3 GB or 3.6 GB": the distinct disc sizes of `game`, for the size hint.
+pub fn size_hint(game: &GameDef) -> String {
+    let mut v: Vec<String> = Vec::new();
+    for d in game.discs.iter() {
+        let s = format_size(d.size);
+        if !v.contains(&s) {
+            v.push(s);
+        }
+    }
+    v.join(" or ")
 }
 
 fn wrong_size_message(game: &GameDef, len: u64) -> String {
@@ -70,13 +87,22 @@ fn wrong_size_message(game: &GameDef, len: u64) -> String {
             game.title,
             game.title,
             wanted_text(game),
-            format_size(game.discs.first().map(|d| d.size).unwrap_or(0))
+            size_hint(game)
+        );
+    }
+    // a disc of this game that only a newer version of the game accepts (R&C 2 USA for an install older than 0.2.0)
+    if game.id == "rac2" && crate::games::RAC2_DISCS.iter().any(|d| d.size == len) && game.disc_by_size(len).is_none() {
+        return format!(
+            "This is a Ratchet & Clank 2 disc image that this install does not know yet: it knows the {} disc only. Install or update the game to 0.2.0 or newer to use this disc, or pick the {} disc image (one .iso file of about {}).",
+            disc_versions(game),
+            disc_versions(game),
+            size_hint(game)
         );
     }
     format!(
         "This is not the right disc image. It must be {}, one .iso file of about {}. This file is {}. Other regions, other versions and Platinum / Greatest Hits re-releases do not work.",
         wanted_text(game),
-        format_size(game.discs.first().map(|d| d.size).unwrap_or(0)),
+        size_hint(game),
         format_size(len)
     )
 }
@@ -123,11 +149,11 @@ fn run(game: &GameDef, c: &DiscCheck, verify_sha1: bool) -> DiscResult {
 }
 
 /// Starts the check on a thread. `verify_sha1 = false` only checks the size (tests).
-pub fn start(game: &'static GameDef, path: PathBuf, verify_sha1: bool) -> Arc<DiscCheck> {
+pub fn start(game: GameDef, path: PathBuf, verify_sha1: bool) -> Arc<DiscCheck> {
     let c = Arc::new(DiscCheck { path, pos: AtomicU64::new(0), total: AtomicU64::new(0), cancel: AtomicBool::new(false), result: Mutex::new(DiscResult::Running) });
     let c2 = c.clone();
     std::thread::spawn(move || {
-        let r = run(game, &c2, verify_sha1);
+        let r = run(&game, &c2, verify_sha1);
         if let Ok(mut g) = c2.result.lock() {
             *g = r;
         }
@@ -178,7 +204,23 @@ mod tests {
         assert_eq!(quick_check(r1, &d1).unwrap().serial, "SCES-50916");
         // a file of any other size: the generic text of that game
         let e = quick_check(r2, &mk("x.iso", 123456)).unwrap_err();
-        assert!(e.contains("It must be Ratchet & Clank 2 PAL / Europe v1.00") && !e.contains("USA"), "{e}");
+        assert!(e.contains("It must be Ratchet & Clank 2 PAL / Europe v1.00 or USA v2.00") && e.contains("3.3 GB or 3.6 GB"), "{e}");
+        // the R&C 2 USA disc (v2.00) is recognised by its size
+        let d3 = mk("r2usa.iso", crate::games::RAC2_DISCS[1].size);
+        assert_eq!(quick_check(r2, &d3).unwrap().serial, "SCUS-97268");
+        assert_eq!(quick_check(r2, &d3).unwrap().size, 3_824_615_424);
+        // R&C 1 must not take it
+        assert!(quick_check(r1, &d3).is_err());
+        // an R&C 2 install older than 0.2.0 knows the PAL disc only
+        let old = r2.for_version("0.1.1");
+        assert!(quick_check(&old, &d3).is_err() && quick_check(&old, &d2).is_ok());
+        let e = quick_check(&old, &d3).unwrap_err();
+        assert!(e.contains("PAL / Europe v1.00") && !e.contains("USA") && e.contains("3.3 GB"), "{e}");
+        assert!(quick_check(&r2.for_version("0.2.0"), &d3).is_ok() && quick_check(&r2.for_version(""), &d3).is_ok());
+        assert_eq!(r1.for_version("0.1.0").discs.len(), 2);
+        assert!(e.contains("Install or update the game to 0.2.0 or newer"), "{e}");
+        // the pick page and the file dialog text of such an install name the PAL disc only
+        assert!(wanted_text(&old).contains("PAL") && !wanted_text(&old).contains("USA") && disc_versions(&old) == "PAL / Europe v1.00", "{} / {}", wanted_text(&old), disc_versions(&old));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -193,7 +235,7 @@ mod tests {
         }
         let g = game_by_id("rac1").unwrap();
         assert_eq!(quick_check(g, p).unwrap().serial, "SCES-50916");
-        let c = start(g, p.to_path_buf(), true);
+        let c = start(*g, p.to_path_buf(), true);
         for _ in 0..600 {
             if c.result() != DiscResult::Running {
                 break;

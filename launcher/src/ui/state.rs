@@ -445,7 +445,14 @@ impl App {
             return;
         }
         self.disc_state = DiscState::Checking(0);
-        self.disc_check = Some(discs::start(self.rac1(), PathBuf::from(t), true));
+        self.disc_check = Some(discs::start(self.disc_game(), PathBuf::from(t), true));
+    }
+
+    /// The open install's game with the discs ITS version accepts (an R&C 2 install older than 0.2.0: PAL only; a folder with no game yet: all).
+    pub fn disc_game(&self) -> games::GameDef {
+        let g = self.rac1();
+        // `info.has_version` is read by `refresh_info`, not here: this runs every frame while the pick page is drawn
+        if self.has_install() && (self.info.installed || self.info.has_version) { g.for_version(&self.info.local_version) } else { *g }
     }
 
     fn poll_disc(&mut self) {
@@ -480,7 +487,7 @@ impl App {
             _ => platform::known_folder(platform::Known::Documents),
         };
         let ask = match purpose {
-            Purpose::Iso => Ask::file(&format!("Pick your {} disc image ({}, v1.00)", self.rac1().title, self.rac1().discs.iter().map(|d| d.region).collect::<Vec<_>>().join(" or ")), &[("Disc image (*.iso)", &["iso"]), ("All files", &["*"])], start_dir),
+            Purpose::Iso => Ask::file(&format!("Pick your {} disc image ({})", self.rac1().title, crate::discs::disc_versions(&self.disc_game())), &[("Disc image (*.iso)", &["iso"]), ("All files", &["*"])], start_dir),
             Purpose::ModZip => Ask::file("Pick a mod or texture pack (.zip)", &[("Zip file (*.zip)", &["zip"])], start_dir),
             Purpose::ModFolder => Ask::folder("Pick the folder of a mod or texture pack", start_dir),
             Purpose::AddInstall => Ask::folder(&format!("Pick the folder of your RAC-RS game (it holds VERSION and {})", library::SETUP_SCRIPT), start_dir),
@@ -599,7 +606,8 @@ impl App {
         self.confirm_cancel = false;
         self.failure = None;
         match crate::installer::backend().start(&opts) {
-            Ok(e) => {
+            Ok(mut e) => {
+                e.progress.disc_words = crate::discs::wanted_text(&self.disc_game());
                 self.engine = Some(e);
                 self.view = View::Run;
             }
@@ -848,6 +856,40 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn disc_app(version: Option<&str>) -> (App, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("racl_discgame_{}_{}", version.unwrap_or("none"), std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        if let Some(v) = version {
+            std::fs::write(dir.join("VERSION"), format!("{v}\n")).unwrap();
+        }
+        let mut app = App::new(dir.clone(), None);
+        app.library.entries[0].game = "rac2".to_string();
+        app.refresh_info();
+        (app, dir)
+    }
+
+    #[test]
+    fn disc_game_follows_the_version_of_an_open_not_built_folder() {
+        // an R&C 2 folder of 0.1.1 that is not built yet: PAL only
+        let (app, dir) = disc_app(Some("0.1.1"));
+        assert!(!app.info.installed && app.info.has_version);
+        let g = app.disc_game();
+        assert_eq!(g.id, "rac2");
+        assert_eq!(g.discs.len(), 1);
+        assert!(crate::discs::wanted_text(&g).contains("PAL") && !crate::discs::wanted_text(&g).contains("USA"));
+        let _ = std::fs::remove_dir_all(&dir);
+        // 0.2.0 and newer: both discs
+        let (app, dir) = disc_app(Some("0.2.0"));
+        assert_eq!(app.disc_game().discs.len(), 2);
+        let _ = std::fs::remove_dir_all(&dir);
+        // no VERSION at all (a hand-made folder): both discs
+        let (app, dir) = disc_app(None);
+        assert!(!app.info.has_version);
+        assert_eq!(app.disc_game().discs.len(), 2);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn args_are_read() {

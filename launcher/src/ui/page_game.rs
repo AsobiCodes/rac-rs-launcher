@@ -13,9 +13,6 @@ impl App {
         let g = self.rac1();
         let installed = self.info.installed;
         let tabs_visible = installed && matches!(self.view, View::Home | View::Done);
-        if g.id == "rac2" && matches!(self.tab, Tab::Mods | Tab::Achievements) {
-            self.tab = Tab::Play;
-        }
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
                 ui.label(theme::bold(g.title, 26.0));
@@ -23,11 +20,11 @@ impl App {
             });
             if tabs_visible {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
-                    // R&C 2 (v0.1): no mods and no achievements sync yet (both come in v0.2): their tabs are shown greyed out, not clickable
+                    // All four tabs are open for both games. R&C 2 below 0.2.0 shows a "needs game version" card on its Mods and
+                    // Achievements pages (texture packs, script mods and achievements come with v0.2.0).
                     let (tabs, names): (&[Tab], &[&str]) = (&[Tab::Play, Tab::Settings, Tab::Mods, Tab::Achievements], &["Play", "Settings", "Mods", "Achievements"]);
-                    let locked: &[bool] = if g.id == "rac2" { &[false, false, true, true] } else { &[] };
                     let cur = tabs.iter().position(|t| *t == self.tab);
-                    if let Some(i) = theme::segmented_gated(ui, "tabs", "Page", names, cur, locked) {
+                    if let Some(i) = theme::segmented_gated(ui, "tabs", "Page", names, cur, &[]) {
                         let t = tabs[i];
                         if t != self.tab {
                             self.tab = t;
@@ -155,8 +152,11 @@ impl App {
 
     /// A quiet card with what the next start will use (disc, picture, mods).
     fn play_summary(&mut self, ui: &mut Ui) {
-        let on = self.mods_ui.store.entries.iter().filter(|e| self.mods_ui.store.is_enabled(&e.id)).count();
-        let total = self.mods_ui.store.entries.len();
+        // what the next start loads: switched on, its master tick on, and made for this game (other-game rows are not counted)
+        let (game_id, store) = (self.rac1().id, &self.mods_ui.store);
+        let usable = || store.entries.iter().filter(|e| e.cannot_enable(game_id).is_none());
+        let on = usable().filter(|e| store.is_loaded(&e.id)).count();
+        let total = usable().count();
         let lighting = if super::rows::lighting_enhanced(&self.options) { "Enhanced" } else { "Classic (as on PlayStation 2)" };
         let disc = self.info.disc.map(|d| d.name.to_string()).unwrap_or_else(|| "unknown".to_string());
         ui.add_space(8.0);
@@ -175,8 +175,9 @@ impl App {
             }
             line(ui, "Disc", disc);
             line(ui, "Lighting", lighting.to_string());
-            if !self.is_rac2() {
-                line(ui, "Mods", if total == 0 { "none installed".to_string() } else { format!("{on} of {total} turned on") });
+            if !self.is_rac2() || crate::gating::mods_available("rac2", &self.info.local_version, crate::gating::TEXTURE_PACKS) {
+                let installed = store.entries.len();
+                line(ui, "Mods", if total == 0 && installed == 0 { "none installed".to_string() } else if total == 0 { "none usable for this game".to_string() } else { format!("{on} of {total} used") });
             }
         });
     }
@@ -196,7 +197,14 @@ impl App {
                     self.toast(format!("The log folder could not be opened: {e}"), true);
                 }
             }
-            ui.hyperlink_to("Report a problem", crate::play::ISSUES_URL);
+        });
+        // its own row, so a narrow page never splits the two links (both games: each has its own issue page)
+        ui.add_space(4.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.label(theme::muted("Report a problem:"));
+            ui.hyperlink_to("RAC-RS 1", crate::play::ISSUES_RAC1).on_hover_text("Ratchet & Clank 1 (github.com/AsobiCodes/rac-rs)");
+            ui.label(theme::muted("or"));
+            ui.hyperlink_to("RAC-RS 2", crate::play::ISSUES_RAC2).on_hover_text("Ratchet & Clank 2 (github.com/AsobiCodes/rac-rs2)");
         });
         ui.label(theme::muted(crate::play::saves_hint(self.rac1().id)));
         ui.label(theme::muted(crate::play::LOG_HINT));
@@ -288,7 +296,7 @@ impl App {
         let repair = self.view == View::Repair;
         ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             self.hero(ui, g, |this, ui| {
-                let (title, which) = (g.title, disc_words(g));
+                let (title, which) = (g.title, disc_words(&this.disc_game()));
                 ui.label(theme::bold(if repair { "Repair / rebuild".to_string() } else { format!("Set up {title}") }, 22.0));
                 let intro = if repair {
                     format!("This makes the game code again from your disc and rebuilds the game (about 15 minutes). Pick the .iso image of your {title} disc ({which}).")
@@ -362,8 +370,7 @@ impl App {
     }
 }
 
-/// "PAL / Europe or USA, v1.00" / "PAL / Europe, v1.00": the discs a game accepts, for the pick-your-disc text.
+/// "PAL / Europe v1.00 or USA v2.00": the discs a game accepts (from its disc table), for the pick-your-disc text.
 fn disc_words(g: &GameDef) -> String {
-    let r: Vec<&str> = g.discs.iter().map(|d| d.region).collect();
-    format!("{}, v1.00", r.join(" or "))
+    crate::discs::disc_versions(g)
 }

@@ -53,6 +53,7 @@ pub const RC2_KEYS: &[Rc2Key] = &[
     k("hud", InGame, "sharp | original"),
     k("hudpos", InGame, "row 27: 4:3 | corners"),
     k("hudscale", InGame, "row 27: 75..150"),
+    k("hudshape", InGame, "HUD shape: square (no line) | ps2 (rac2 hud_layout.rs, v0.2)"),
     // picture
     k("lighting", InGame, "classic | enhanced"),
     k("draw", InGame, "row 5: the row is read; per-class draw distance may still be a lane's"),
@@ -84,6 +85,7 @@ pub const RC2_KEYS: &[Rc2Key] = &[
     k("mousespeed", InGame, "10..200"),
     k("mouse_ud", InGame, "like camera (no line) | normal | inverted (rac2/modcam_mouseinv.rs)"),
     k("mouse_lr", InGame, "like camera (no line) | normal | inverted (rac2/modcam_mouseinv.rs)"),
+    k("reticle", InGame, "Reticle aiming: on (no line) | off (rac2 modern_rows_aim.rs, v0.2)"),
     k("strafe", InGame, "on | off (raised strafe aim); no Shoulder / Steady / lock-on rows: R&C 2 has its own"),
     // gameplay
     k("buyall", NoRow, "parsed by the engine's pcopts.rs, but nothing in rac2 reads it (the vendor's Buy all ammo row is always there): no Settings row (audit at build 53)"),

@@ -30,6 +30,8 @@ pub const ONLY_RC2: &[Row] = &[
     Row { key: "metal_detail", label: "Metal reflection detail", help: "How sharp the reflections on metal are. Lower is faster. Only matters while Metal is on.", kind: Kind::Choice(DETAIL3), default: "high", group: Group::Enhanced },
     Row { key: "mouse_ud", label: "Mouse up/down", help: "Which way the mouse tilts the camera. Like camera follows the game's Up / Down option; Normal and Inverted set it for the mouse alone.", kind: Kind::Choice(MOUSE_DIR), default: "like", group: Group::Camera },
     Row { key: "mouse_lr", label: "Mouse left/right", help: "Which way the mouse turns the camera sideways. Like camera follows the game's Left / Right option; Normal and Inverted set it for the mouse alone.", kind: Kind::Choice(MOUSE_DIR), default: "like", group: Group::Camera },
+    Row { key: "hudshape", label: "HUD shape", help: "Square draws the top HUD boxes in their real shape on a wide picture. PS2 keeps them stretched, as a PS2 on a 16:9 TV shows them. Works with HUD Sharp on a 16:9 picture. Needs game version 0.2.", kind: Kind::Choice(&[("square", "Square"), ("ps2", "PS2")]), default: "square", group: Group::Display },
+    Row { key: "reticle", label: "Reticle aiming", help: "While you strafe, a circle shows the screen centre and the Lancer, Heavy Lancer and Pulse Rifle shoot through it. Off keeps the original aim. Works with Camera Static or Smooth and Strafe aiming Raised. Needs game version 0.2.", kind: Kind::Choice(ON_OFF), default: "on", group: Group::Camera },
     Row { key: "keyprompts", label: "Key names in prompts", help: "While you play with the keyboard, button prompts name the key bound to that button (Enter, Q, E ...). A controller brings back the button pictures. Off keeps the PlayStation buttons.", kind: Kind::Choice(ON_OFF), default: "on", group: Group::Controls },
 ];
 
@@ -100,7 +102,7 @@ mod tests {
             assert!(!k.contains(key), "{key}");
         }
         assert!(!k.contains(&"buyall"), "R&C 2 parses buyall= but nothing reads it: no row");
-        for must in ["renderer", "display", "lighting", "ao", "fog", "metal", "fur", "camera", "strafe", "intro", "lang", "hudpos", "glyphs", "stickdz", "wheelmouse", "subtitles", "keyprompts", "upscaler", "culling", "framegen", "brightness", "contrast", "metal_detail", "mouse_ud", "mouse_lr"] {
+        for must in ["renderer", "display", "lighting", "ao", "fog", "metal", "fur", "camera", "strafe", "intro", "lang", "hudpos", "glyphs", "stickdz", "wheelmouse", "subtitles", "keyprompts", "upscaler", "culling", "framegen", "brightness", "contrast", "metal_detail", "mouse_ud", "mouse_lr", "hudshape", "reticle"] {
             assert!(k.contains(&must), "{must} has no row");
         }
         assert!(!k.contains(&"lockon_strength") && !k.contains(&"supporters") && !k.contains(&"snow") && !k.contains(&"video60"));

@@ -1,6 +1,6 @@
 //! Adding a mod from a .zip or a folder (and from PCSX2's own textures folder): list, detect, copy on a background thread with progress.
 use super::detect::{analyze, make_info, Detected, Entry, Layout};
-use super::{slug, valid_id, ModInfo};
+use super::{script, slug, valid_id, ModInfo};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -154,6 +154,9 @@ pub struct Candidate {
     pub detected: Detected,
     /// Read from mod.json when the pack brings one.
     pub info: Option<ModInfo>,
+    /// A mod.json pack whose ROOT omni-mod.json / openrac-mod.json parses as a script mod (not a data pack, not broken): the game's loader
+    /// takes it as a script mod, so the other-game mod.json check does not apply (REVIEW_B68_L m1-68L).
+    pub root_script: bool,
 }
 
 pub fn inspect(src: Source) -> Result<Candidate, String> {
@@ -163,8 +166,12 @@ pub fn inspect(src: Source) -> Result<Candidate, String> {
 fn inspect_with(src: Source, rs: Option<&ReadState>) -> Result<Candidate, String> {
     let entries = list_with(&src, rs)?;
     let detected = analyze(&entries, &src.name());
+    let mut root_script = false;
     let info = match &detected.layout {
-        Layout::ModJson { prefix } => read_mod_json(&src, prefix, &entries)?,
+        Layout::ModJson { prefix } => {
+            root_script = read_root_script(&src, prefix, &entries);
+            read_mod_json(&src, prefix, &entries)?
+        }
         Layout::Unknown => {
             return Err("This does not look like a mod or a PCSX2 texture pack. A texture pack holds a folder called replacements (or files named like 0123456789abcdef-89abcdef.png).".to_string())
         }
@@ -173,13 +180,11 @@ fn inspect_with(src: Source, rs: Option<&ReadState>) -> Result<Candidate, String
     if detected.files.is_empty() {
         return Err("No files were found in it.".to_string());
     }
-    Ok(Candidate { source: src, detected, info })
+    Ok(Candidate { source: src, detected, info, root_script })
 }
 
-fn read_mod_json(src: &Source, prefix: &str, entries: &[Entry]) -> Result<Option<ModInfo>, String> {
-    let want = if prefix.is_empty() { "mod.json".to_string() } else { format!("{prefix}/mod.json") };
-    let Some(e) = entries.iter().find(|e| e.path.eq_ignore_ascii_case(&want)) else { return Ok(None) };
-    let bytes = match src {
+fn read_entry(src: &Source, e: &Entry) -> Result<Vec<u8>, String> {
+    Ok(match src {
         Source::Dir(d) => std::fs::read(d.join(&e.raw)).map_err(|e| e.to_string())?,
         Source::Zip(z) => {
             let mut a = open_zip(z)?;
@@ -188,7 +193,21 @@ fn read_mod_json(src: &Source, prefix: &str, entries: &[Entry]) -> Result<Option
             f.read_to_end(&mut b).map_err(|e| e.to_string())?;
             b
         }
-    };
+    })
+}
+
+/// True when the pack's root manifest (exact file name, as the game's loader and `script::manifest_in` take it) is a format-2 script mod.
+fn read_root_script(src: &Source, prefix: &str, entries: &[Entry]) -> bool {
+    [script::FILE, script::FILE_COMPAT].iter().any(|name| {
+        let want = if prefix.is_empty() { name.to_string() } else { format!("{prefix}/{name}") };
+        entries.iter().find(|e| e.path == want).and_then(|e| read_entry(src, e).ok()).is_some_and(|b| matches!(script::parse(&String::from_utf8_lossy(&b)), script::Parsed::Mod(_)))
+    })
+}
+
+fn read_mod_json(src: &Source, prefix: &str, entries: &[Entry]) -> Result<Option<ModInfo>, String> {
+    let want = if prefix.is_empty() { "mod.json".to_string() } else { format!("{prefix}/mod.json") };
+    let Some(e) = entries.iter().find(|e| e.path.eq_ignore_ascii_case(&want)) else { return Ok(None) };
+    let bytes = read_entry(src, e)?;
     let info: ModInfo = serde_json::from_slice(&bytes).map_err(|e| format!("mod.json could not be read: {e}"))?;
     if !valid_id(&info.id) {
         return Err(format!("mod.json has an id that cannot be used as a folder name ({:?}); it must be lower-case letters, digits, . _ -", info.id));

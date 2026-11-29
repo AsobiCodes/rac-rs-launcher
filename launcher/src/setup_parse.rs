@@ -27,6 +27,8 @@ pub struct Progress {
     pub log: Vec<String>,
     /// Exit code of the worker once it ended (3 = the update could not be downloaded).
     pub exit_code: Option<i32>,
+    /// The discs the installed game accepts, in words ("PAL / Europe v1.00 or USA v2.00"); empty = the generic text of both games.
+    pub disc_words: String,
 }
 
 impl Progress {
@@ -47,6 +49,7 @@ impl Progress {
             build_t0: None,
             log: Vec::new(),
             exit_code: None,
+            disc_words: String::new(),
         }
     }
 
@@ -186,7 +189,11 @@ impl Progress {
         let disk = ["no space left", "not enough space", "os error 112", "there is not enough space"].iter().any(|p| lall.contains(p));
         let mut m = format!("The step '{}' did not finish.", self.step_name());
         if self.step == 1 {
-            m = "The disc image was not accepted.\n\nIt must be the disc of the game you are installing, as one .iso file: Ratchet & Clank (PAL / Europe or USA, v1.00) or Ratchet & Clank 2 (PAL / Europe, v1.00). Click Try again and pick the right file.".to_string();
+            m = if self.disc_words.is_empty() {
+                "The disc image was not accepted.\n\nIt must be the disc of the game you are installing, as one .iso file: Ratchet & Clank (PAL / Europe v1.00 or USA v1.00) or Ratchet & Clank 2 (PAL / Europe v1.00 or USA v2.00). Click Try again and pick the right file.".to_string()
+            } else {
+                format!("The disc image was not accepted.\n\nIt must be the disc of the game you are installing, as one .iso file ({}). Click Try again and pick the right file.", self.disc_words)
+            };
         } else if disk {
             m += &format!("\n\nThere may not be enough free disk space (about {} GB are needed). Free some space and click Try again.", crate::library::NEEDED_GB);
         } else if let Some(h) = system_hint(&self.log, linux, net_text) {
@@ -254,13 +261,25 @@ fn system_hint(log: &[String], linux: bool, net: bool) -> Option<String> {
     // list package names in passing (`no C compiler found (cc/gcc): install gcc, pkg-config and the libasound2-dev ...`): they never blame a library
     let libs: Vec<String> = log.iter().filter(|l| !is_status_line(l) && !l.starts_with("ERROR: ")).map(|l| l.to_lowercase()).collect();
     let any_lib = |f: &dyn Fn(&str) -> bool| libs.iter().any(|l| f(l));
-    let miss = |l: &str| ["was not found", "pkg-config", "cannot find", "no such file", "cannot open shared object"].iter().any(|p| l.contains(p));
+    let miss = |l: &str| ["was not found", "pkg-config", "cannot find", "unable to find", "no such file", "cannot open shared object"].iter().any(|p| l.contains(p));
     let pkgconfig = |l: &str| l.contains("pkg-config") || l.contains("was not found") || l.contains(".pc");
-    if any_lib(&|l| l.contains("-lasound") || l.contains("alsa.pc") || l.contains("asoundlib.h") || ((l.contains("alsa") || l.contains("libasound")) && miss(l))) {
+    // The final link opens every library at once (R&C2: about 1,200 files); a soft open-file limit of 1024 (Arch, Fedora, SteamOS) makes
+    // zig fail with `ProcessFdQuotaExceeded`. Checked before the library hints: the failed link's echoed command line names `-lasound`
+    // and `-ludev`, so this failure was reported as "ALSA is missing" (rac-rs2#11, rac-rs#124, rac-rs-launcher#6).
+    if any(&|l| l.contains("processfdquotaexceeded") || l.contains("too many open files")) {
+        // setup.sh prints `open files allowed for the build: N (was M)` after raising the soft limit to the hard one: N under 4096 means the
+        // hard limit itself is low, and a normal user's `ulimit -n 65536` would be refused
+        let allowed = lines.iter().find_map(|l| l.trim_start().strip_prefix("open files allowed for the build:").and_then(|r| leading_number(r)));
+        if allowed.is_some_and(|n| n < 4096) {
+            return Some("The build stopped because this system lets one program open too few files at once (the last build step opens about 1,200), and its hard limit is too low to raise without administrator rights. Raise it (for example a \"nofile\" line in /etc/security/limits.conf, or DefaultLimitNOFILE in /etc/systemd/user.conf), log out and in again, then click Try again.".to_string());
+        }
+        return Some("The build stopped because this system lets one program open too few files at once (the last build step opens about 1,200). Close the launcher, open a terminal, run \"ulimit -n 65536\" and start the launcher from that terminal, then click Try again. Game versions whose setup raises the limit by itself do not need this.".to_string());
+    }
+    if any_lib(&|l| (l.contains("-lasound") && miss(l)) || l.contains("alsa.pc") || l.contains("asoundlib.h") || ((l.contains("alsa") || l.contains("libasound")) && miss(l))) {
         let dev = if any_lib(&|l| (l.contains("alsa") || l.contains("libasound")) && pkgconfig(l)) { " (the development package: libasound2-dev, alsa-lib-devel or alsa-lib)" } else { "" };
         return Some(format!("The sound library ALSA is missing{dev}. Install it with your package manager (Debian/Ubuntu: libasound2, Fedora: alsa-lib, Arch: alsa-lib)."));
     }
-    if any_lib(&|l| l.contains("-ludev") || l.contains("libudev.pc") || ((l.contains("udev")) && miss(l))) {
+    if any_lib(&|l| (l.contains("-ludev") && miss(l)) || l.contains("libudev.pc") || ((l.contains("udev")) && miss(l))) {
         let dev = if any_lib(&|l| l.contains("udev") && pkgconfig(l)) { " (the development package: libudev-dev, systemd-devel or systemd-libs)" } else { "" };
         return Some(format!("The device library libudev is missing{dev}. Install it with your package manager (Debian/Ubuntu: libudev1, Fedora: systemd-libs, Arch: systemd-libs)."));
     }
@@ -522,6 +541,35 @@ mod tests {
         assert!(t.contains("ALSA") && t.contains("libasound2-dev") && t.contains("failed to run custom build command"), "{t}");
         let t = mk_linux(&["  = note: /usr/bin/ld: cannot find -ludev: No such file or directory"]);
         assert!(t.contains("libudev") && !t.contains("ALSA"), "{t}");
+    }
+
+    /// The three players' logs of rac-rs2#11, rac-rs#124 and rac-rs-launcher#6: the final link ran out of open files (soft limit 1024)
+    /// and its echoed command line names "-lasound" and "-ludev": the hint is the open-file limit, never ALSA or libudev.
+    #[test]
+    fn an_open_file_limit_failure_is_not_a_missing_library() {
+        let t = mk_linux(&[
+            "error: linking with `/home/deck/Games/Ratchet & Clank 2/toolchain/bin/cc` failed: exit status: 1",
+            "  |",
+            "  = note:  \"/home/deck/Games/Ratchet & Clank 2/toolchain/bin/cc\" \"-m64\" \"<2 object files omitted>\" \"-Wl,-Bdynamic\" \"-lasound\" \"-ludev\" \"-lgcc_s\" \"-lc\"",
+            "  = note: some arguments are omitted. use `--verbose` to show all linker arguments",
+            "          error: unable to search for static library /home/deck/Games/Ratchet & Clank 2/build/release/deps/libcrossbeam_deque-27f308b19c3ae6fd.rlib: ProcessFdQuotaExceeded",
+            "error: could not compile `rac2-play` (bin \"rac2-play\") due to 1 previous error",
+        ]);
+        assert!(t.contains("ulimit -n 65536") && !t.contains("ALSA") && !t.contains("libudev"), "{t}");
+        // the echoed command line alone (some other link error) blames no library either
+        let t = mk_linux(&["  = note:  \"cc\" \"-m64\" \"-Wl,-Bdynamic\" \"-lasound\" \"-ludev\" \"-lc\"", "error: could not compile `rac2-play`"]);
+        assert!(!t.contains("ALSA") && !t.contains("libudev") && !t.contains("ulimit"), "{t}");
+        // a real missing -lasound still gets the ALSA hint, also in lld's words
+        let t = mk_linux(&["  = note: /usr/bin/ld: cannot find -lasound: No such file or directory"]);
+        assert!(t.contains("ALSA"), "{t}");
+        let t = mk_linux(&["          rust-lld: error: unable to find library -lasound"]);
+        assert!(t.contains("ALSA"), "{t}");
+        // a hard limit under 4096 (setup.sh could raise the soft one only that far): the advice is the hard limit, not ulimit
+        let t = mk_linux(&["  open files allowed for the build: 2048 (was 1024)", "          error: unable to search for static library /x/libfoo.rlib: ProcessFdQuotaExceeded"]);
+        assert!(t.contains("limits.conf") && !t.contains("ulimit -n 65536") && !t.contains("ALSA"), "{t}");
+        // setup.sh's own warning line alone (a later, unrelated failure) never turns into the open-file hint
+        let t = mk_linux(&["  WARNING: this system allows only 2048 open files per program; the final link may run out of open files.", "ERROR: cargo build failed (rustc was killed, out of memory)"]);
+        assert!(!t.contains("limits.conf") && t.contains("out of memory"), "{t}");
     }
 
     #[test]

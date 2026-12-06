@@ -334,9 +334,11 @@ impl App {
     }
 
     /// The version the Settings page asks the option-gating table about: R&C 1 installs use their version; R&C 2 is not in the R&C 1
-    /// version table (its keys are in `pcopts_rc2`), so nothing is greyed.
+    /// version table (its keys are in `pcopts_rc2`), so nothing is greyed. [b102 F8] An install with no VERSION file yet (setup has not run:
+    /// `local_version` would read "0.1.0") counts as new: setup installs the newest game.
     pub fn gate_version(&self) -> String {
-        if self.is_rac2() { "99.0.0".to_string() } else { self.info.local_version.clone() }
+        // [b102 review A m1] only a folder with no game: an installed folder without VERSION is a real 0.1.0 install (games.rs)
+        if self.is_rac2() || (!self.info.installed && !self.info.has_version) { "99.0.0".to_string() } else { self.info.local_version.clone() }
     }
 
     /// Another install of the library whose toolchain the setup of the open install may reuse (`toolchain_reuse.rs`; None = download it as before).
@@ -885,9 +887,16 @@ mod tests {
         assert_eq!(app.disc_game().discs.len(), 2);
         let _ = std::fs::remove_dir_all(&dir);
         // no VERSION at all (a hand-made folder): both discs
-        let (app, dir) = disc_app(None);
+        let (mut app, dir) = disc_app(None);
         assert!(!app.info.has_version);
         assert_eq!(app.disc_game().discs.len(), 2);
+        // [b102 review A m1] the option gate of an R&C 1 folder: no game + no VERSION = new (99.0.0); installed + no VERSION = 0.1.0
+        app.library.entries[0].game = "rac1".to_string();
+        app.info.installed = false;
+        assert_eq!(app.gate_version(), "99.0.0");
+        app.info.installed = true;
+        app.info.local_version = "0.1.0".to_string();
+        assert_eq!(app.gate_version(), "0.1.0");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

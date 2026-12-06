@@ -333,7 +333,12 @@ pub fn plan_info(c: &Candidate, existing: impl Fn(&str) -> bool, name_override: 
     }
 }
 
-/// Copies the pack into `<mods>\<id>.tmp`, writes mod.json, then renames to `<mods>\<id>`. Runs on its own thread.
+/// The staging folder of an import: a name no mod id can have (`valid_id` allows no leading dot), so it never hits an installed mod.
+fn staging_name(id: &str) -> String {
+    format!(".racl_import_{id}")
+}
+
+/// Copies the pack into `<mods>\.racl_import_<id>`, writes mod.json, then renames to `<mods>\<id>`. Runs on its own thread.
 pub fn start(c: Candidate, info: ModInfo, mods_dir: PathBuf) -> Arc<ImportState> {
     let st = Arc::new(ImportState::default());
     st.files_total.store(c.detected.files.len() as u64, Ordering::Relaxed);
@@ -342,7 +347,7 @@ pub fn start(c: Candidate, info: ModInfo, mods_dir: PathBuf) -> Arc<ImportState>
     std::thread::spawn(move || {
         let r = run(&c, &info, &mods_dir, &st2);
         if r.is_err() {
-            let _ = std::fs::remove_dir_all(mods_dir.join(format!("{}.tmp", info.id)));
+            let _ = std::fs::remove_dir_all(mods_dir.join(staging_name(&info.id)));
         }
         if let Ok(mut g) = st2.result.lock() {
             *g = Some(r.map(|_| info.id.clone()));
@@ -352,7 +357,7 @@ pub fn start(c: Candidate, info: ModInfo, mods_dir: PathBuf) -> Arc<ImportState>
 }
 
 fn run(c: &Candidate, info: &ModInfo, mods_dir: &Path, st: &ImportState) -> Result<(), String> {
-    let tmp = mods_dir.join(format!("{}.tmp", info.id));
+    let tmp = mods_dir.join(staging_name(&info.id));
     let fin = mods_dir.join(&info.id);
     if fin.exists() {
         return Err("A mod with that id is already installed.".to_string());
@@ -491,6 +496,13 @@ pub fn pcsx2_not_found(windows: bool, documents: &Path, bases: &[PathBuf], seria
 mod tests {
     use super::*;
 
+    #[test]
+    fn the_staging_folder_is_never_a_mod_id() {
+        // review RVY3 m2: `<id>.tmp` could be an installed mod's id
+        assert!(!valid_id(&staging_name("hd")));
+        assert_ne!(staging_name("hd"), "hd.tmp");
+    }
+
     fn scratch(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("racl_imp_{}_{}", name, std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
@@ -534,7 +546,7 @@ mod tests {
         assert_eq!(std::fs::read_dir(mods.join("sces-50916/textures")).unwrap().count(), 6);
         let j: serde_json::Value = serde_json::from_slice(&std::fs::read(mods.join("sces-50916/mod.json")).unwrap()).unwrap();
         assert_eq!((j["kind"].as_str(), j["game"].as_str(), j["source"].as_str(), j["format"].as_u64()), (Some("textures"), Some("rac1"), Some("pcsx2"), Some(1)));
-        assert!(!mods.join("sces-50916.tmp").exists());
+        assert!(!mods.join(staging_name("sces-50916")).exists());
         assert_eq!(st.files_done.load(Ordering::Relaxed), 6);
         assert!((st.percent() - 1.0).abs() < 1e-6);
         // the store sees it
@@ -623,7 +635,7 @@ mod tests {
         assert_eq!(std::fs::read(t.join("D").join("0123456789abcdef-0000000a.png")).unwrap(), b"first");
         assert_eq!(st.skipped.load(Ordering::Relaxed), 2, "the repeated path and the unusable folder name");
         assert_eq!(st.files_done.load(Ordering::Relaxed), 7);
-        assert!(!mods.join(format!("{}.tmp", info.id)).exists());
+        assert!(!mods.join(staging_name(&info.id)).exists());
         let _ = std::fs::remove_dir_all(&d);
     }
 

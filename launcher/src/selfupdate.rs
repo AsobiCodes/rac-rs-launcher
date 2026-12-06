@@ -107,14 +107,19 @@ fn check_elf_head(head: &[u8], arch: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// A refused launcher download (review RVX1-5: not "the release information could not be read").
+fn not_installed(why: String) -> ReleaseError {
+    ReleaseError::Msg(format!("The launcher update was not installed: {why}. Your launcher was not changed."))
+}
+
 /// `apply` with the system named. `expected_asset` is the asset name of this system and CPU. A Windows `.exe` asset is never swapped in
 /// on another system, and on Linux only the asset made for this CPU is (the downloaded file's ELF header is checked as well).
 fn apply_for(windows: bool, expected_asset: &str, src: &ReleaseSource, upd: &LauncherUpdate, exe: &Path, t: &Transfer) -> Result<PathBuf, ReleaseError> {
     if !windows && upd.asset.name.to_ascii_lowercase().ends_with(".exe") {
-        return Err(ReleaseError::Bad(format!("{} is a Windows program and cannot replace this launcher", upd.asset.name)));
+        return Err(not_installed(format!("{} is a Windows program and cannot replace this launcher", upd.asset.name)));
     }
     if !windows && upd.asset.name != expected_asset {
-        return Err(ReleaseError::Bad(format!("{} is not the launcher for this PC ({expected_asset}) and cannot replace it", upd.asset.name)));
+        return Err(not_installed(format!("{} is not the launcher for this PC ({expected_asset}) and cannot replace it", upd.asset.name)));
     }
     let new = new_path(exe);
     let old = old_path(exe);
@@ -124,7 +129,7 @@ fn apply_for(windows: bool, expected_asset: &str, src: &ReleaseSource, upd: &Lau
         let got = std::fs::File::open(&new).and_then(|mut f| std::io::Read::read_exact(&mut f, &mut head)).is_ok();
         if let Err(m) = check_elf_head(if got { &head } else { &[] }, std::env::consts::ARCH) {
             let _ = std::fs::remove_file(&new);
-            return Err(ReleaseError::Bad(m));
+            return Err(not_installed(m));
         }
         // runnable BEFORE anything is swapped: a failure here keeps the old launcher
         #[cfg(unix)]
@@ -263,7 +268,7 @@ mod tests {
         let asset = src.latest().unwrap().asset("rac-rs-launcher-windows-x64.exe").unwrap().clone();
         let upd = LauncherUpdate { version: "0.2.0".into(), notes: String::new(), asset };
         let r = apply_for(false, "rac-rs-launcher-linux-x64", &src, &upd, &exe, &Transfer::default());
-        assert!(matches!(r, Err(ReleaseError::Bad(ref m)) if m.contains("Windows")), "{r:?}");
+        assert!(matches!(r, Err(ReleaseError::Msg(ref m)) if m.contains("Windows")), "{r:?}");
         assert_eq!(std::fs::read(&exe).unwrap(), b"OLD");
         assert!(!old_path(&exe).exists() && !new_path(&exe).exists());
         let _ = std::fs::remove_dir_all(&rel);
@@ -306,17 +311,17 @@ mod tests {
         };
         // an asset of another CPU is refused before anything is downloaded
         let e = apply_for(false, "rac-rs-launcher-linux-x64", &src, &upd("rac-rs-launcher-linux-arm64"), &exe, &t);
-        assert!(matches!(e, Err(ReleaseError::Bad(ref m)) if m.contains("not the launcher for this PC")), "{e:?}");
+        assert!(matches!(e, Err(ReleaseError::Msg(ref m)) if m.contains("not the launcher for this PC")), "{e:?}");
         untouched(&exe);
         assert_eq!(t.done.load(AO::Relaxed), 0);
         // the right name but a script / wrong CPU inside is refused after the download, the old launcher stays
         let e = apply_for(false, "rac-rs-launcher-linux-x64-text", &src, &upd("rac-rs-launcher-linux-x64-text"), &exe, &t);
-        assert!(matches!(e, Err(ReleaseError::Bad(ref m)) if m.contains("not a Linux program")), "{e:?}");
+        assert!(matches!(e, Err(ReleaseError::Msg(ref m)) if m.contains("not a Linux program")), "{e:?}");
         untouched(&exe);
         let other = if std::env::consts::ARCH == "x86_64" { "rac-rs-launcher-linux-arm64" } else { "rac-rs-launcher-linux-x64" };
         if matches!(std::env::consts::ARCH, "x86_64" | "aarch64") {
             let e = apply_for(false, other, &src, &upd(other), &exe, &Transfer::default());
-            assert!(matches!(e, Err(ReleaseError::Bad(ref m)) if m.contains("another processor")), "{e:?}");
+            assert!(matches!(e, Err(ReleaseError::Msg(ref m)) if m.contains("another processor")), "{e:?}");
             untouched(&exe);
         }
         // the program for this CPU goes in

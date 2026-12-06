@@ -4,8 +4,17 @@ use super::rows::{self, Group, Kind, Row};
 use super::state::{App, View};
 use super::theme;
 use crate::gating;
+use crate::pcopts::Options;
 use crate::platform;
 use egui::{RichText, ScrollArea, Ui, Vec2};
+
+/// Why the rows are greyed while the game runs (the game reads the options at start and writes its own back at exit).
+const LOCKED_NOTE: &str = "The game is running. Close the game to change settings.";
+
+/// The line under the intro while the game runs; none when the profile header (`profile_header`) already says it.
+fn lock_note(running: bool, header_shown: bool) -> Option<&'static str> {
+    (running && !header_shown).then_some(LOCKED_NOTE)
+}
 
 impl App {
     /// The options file the page edits: the selected profile's (the game's own file when the install has no profiles yet).
@@ -18,9 +27,17 @@ impl App {
     }
 
     pub fn save_options(&mut self) {
+        // never while the game runs: it writes its own options back at exit (copy_back), which would drop this change
+        if self.read_only() {
+            self.toast(LOCKED_NOTE, true);
+            // the refused click already changed the rows in memory: back to what the file holds, or a later save would write it
+            self.options = Options::load(&self.options_path());
+            return;
+        }
         let p = self.options_path();
         if let Err(e) = self.options.store(&p) {
             self.toast(format!("Your settings could not be saved: {e}"), true);
+            self.options = Options::load(&p);
         }
     }
 
@@ -33,8 +50,12 @@ impl App {
                 "Every option of the game's own Options menu, plus extra settings for more control that only the launcher has. Your choice is saved at once in the profile and used the next time the game starts."
             }));
             ui.add_space(4.0);
-            if !self.profile_id.is_empty() {
+            let header = !self.profile_id.is_empty();
+            if header {
                 self.profile_header(ui);
+            }
+            if let Some(n) = lock_note(self.read_only(), header) {
+                ui.label(RichText::new(n).color(theme::ORANGE).size(13.5));
             }
             ui.add_space(6.0);
             if !self.is_rac2() {
@@ -72,7 +93,7 @@ impl App {
             if dim {
                 ui.set_opacity(0.55);
             }
-            let list: Vec<&'static Row> = super::rows_rc2::rows_for(self.rac1().id, group);
+            let list: Vec<&'static Row> = super::rows_rc2::rows_for(self.rac1().id, &self.info.local_version, group);
             let n = list.len();
             for (i, row) in list.into_iter().enumerate() {
                 ui.add_enabled_ui(!ro, |ui| self.settings_row(ui, row));
@@ -90,6 +111,7 @@ impl App {
         match row.kind {
             Kind::Choice(list) => list.to_vec(),
             Kind::Strafe => rows::STRAFE_VALUES.to_vec(),
+            Kind::Strafe3 => rows::STRAFE3_VALUES.to_vec(),
             Kind::Culling => rows::CULLING_VALUES.to_vec(),
             Kind::Camera | Kind::Percent(_) => Vec::new(),
         }
@@ -100,6 +122,7 @@ impl App {
             Kind::Choice(list) => list.iter().map(|(_, l)| *l).collect(),
             Kind::Camera => rows::CAMERA_LABELS.to_vec(),
             Kind::Strafe => rows::STRAFE_VALUES.iter().map(|(_, l)| *l).collect(),
+            Kind::Strafe3 => rows::STRAFE3_VALUES.iter().map(|(_, l)| *l).collect(),
             Kind::Culling => rows::CULLING_VALUES.iter().map(|(_, l)| *l).collect(),
             Kind::Percent(_) => Vec::new(),
         }
@@ -255,7 +278,8 @@ impl App {
             ui.separator();
             ui.label(theme::bold("Reset settings", 15.5));
             ui.label(theme::muted("Puts every option above back to the game's own default. Your saves are not touched."));
-            if self.confirm_reset {
+            // (a confirm box left open before Play stays shut while the game runs)
+            if self.confirm_reset && !self.read_only() {
                 ui.horizontal(|ui| {
                     if theme::button(ui, "Yes, reset everything") {
                         self.options.reset_all();
@@ -272,5 +296,20 @@ impl App {
             }
         });
         let _ = View::Home;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settings_lock_line_only_while_the_game_runs_and_once() {
+        assert_eq!(lock_note(false, false), None);
+        assert_eq!(lock_note(false, true), None);
+        // the profile header already says it: no second line
+        assert_eq!(lock_note(true, true), None);
+        assert_eq!(lock_note(true, false), Some(LOCKED_NOTE));
+        assert!(LOCKED_NOTE.contains("Close the game to change settings"));
     }
 }

@@ -61,6 +61,28 @@ pub const FIRST_VERSION: &[(&str, &str)] = &[
     ("qspause", "0.5.0"),
     ("autogadget", "0.5.0"),
     ("menustyle", "0.5.0"),
+    // build 100: the Weapon grid (menugrid=cards) came with 0.6.0 (R&C 1) / 0.3.0 (R&C 2, never gated: its gate version is 99.0.0)
+    ("menugrid", "0.6.0"),
+    // pc_options.txt: Snow & sand (snow=, its fine knobs and the Craters-are-real-ground row; build 88) came with 0.6.0
+    ("snow", "0.6.0"),
+    ("snowdepth", "0.6.0"),
+    ("snowrefill", "0.6.0"),
+    ("snowmelt", "0.6.0"),
+    ("meltrefill", "0.6.0"),
+    ("craters", "0.6.0"),
+    ("cratersize", "0.6.0"),
+    ("cratersettle", "0.6.0"),
+    ("sandsettle", "0.6.0"),
+    ("groundwalkers", "0.6.0"),
+    ("groundpuffs", "0.6.0"),
+    ("snowrange", "0.6.0"),
+    ("cratercoll", "0.6.0"),
+    // build 89: the blast particles (engine ground_tune.rs) came with 0.6.0 too
+    ("groundbursts", "0.6.0"),
+    ("burstamount", "0.6.0"),
+    ("burstcloud", "0.6.0"),
+    // build 104: Surface detail (surfdetail=off|detail|bump, engine detail_option.rs) came with 0.6.0 (R&C 2: 0.3.0, never gated)
+    ("surfdetail", "0.6.0"),
     // pc_options.txt: the DLSS preset (dlss_preset=m|l|k|j, no line = Auto) came with 0.5.1; the game's menu has no row for it (launcher only)
     ("dlss_preset", "0.5.1"),
     // pc_options.txt: the scene MSAA mode (scene_msaa=4x|upscaler_off, no line = the game's default) came with 0.5.1; launcher only
@@ -82,6 +104,9 @@ pub const FIRST_VERSION_VALUE: &[(&str, &str, &str)] = &[
     ("strafe", "shoulder", "0.4.2"),
     // Steady (aimcam=steady) came with 0.5.0; older games read it as Raised
     ("strafe", "steady", "0.5.0"),
+    // Menu style Original (menustyle=original) came with 0.6.0; older games read it as Modern
+    ("menustyle", "original", "0.6.0"),
+    ("menustyle", "modern1", "0.6.0"),
 ];
 
 /// The first game version that knows `key`; None = every version knows it.
@@ -151,6 +176,21 @@ fn release_of(version: &str) -> &str {
     version.trim().split(['-', '+']).next().unwrap_or("")
 }
 
+/// First game version with Menu style Modern 2.0 / Modern 1.0 and the Weapon grid row (build 100): R&C 1 0.6.0, R&C 2 0.3.0.
+pub const MODERN2_FROM_RAC1: &str = "0.6.0";
+pub const MODERN2_FROM_RAC2: &str = "0.3.0";
+
+/// True when the install of `game_id` at `version` has Modern 2.0 (the "Modern 2.0" / "Modern 1.0" labels and the Weapon grid row).
+/// Older installs have the build 99 "Modern" menu only. An unknown version (not installed yet) counts as new.
+pub fn modern2_available(game_id: &str, version: &str) -> bool {
+    let v = release_of(version);
+    if v.is_empty() {
+        return true;
+    }
+    let from = if game_id == "rac2" { MODERN2_FROM_RAC2 } else { MODERN2_FROM_RAC1 };
+    compare_version(v, from) != Ordering::Less
+}
+
 /// The version as shown in a "this install is ..." text ("unknown" when the install has none yet).
 fn shown(version: &str) -> &str {
     if version.trim().is_empty() { "unknown" } else { version }
@@ -182,6 +222,13 @@ pub fn mods_available(game_id: &str, version: &str, feature: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn modern2_needs_new_game_version() {
+        assert!(!modern2_available("rac1", "0.5.1") && modern2_available("rac1", "0.6.0") && modern2_available("rac1", "0.10.0"));
+        assert!(!modern2_available("rac2", "0.2.0") && modern2_available("rac2", "0.3.0") && modern2_available("rac2", "0.3.0-rc1"));
+        assert!(modern2_available("rac2", "") && modern2_available("rac1", ""));
+    }
 
     #[test]
     fn renderer_needs_040() {

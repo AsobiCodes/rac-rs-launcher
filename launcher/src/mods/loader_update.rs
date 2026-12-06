@@ -395,15 +395,31 @@ pub fn put_in(new: &Path, lib: &Path, sidecar: Option<&str>) -> Result<(), Strin
         let _ = std::fs::remove_file(new);
         Err(m)
     };
+    // an older rollback copy is set aside first and deleted only when the swap went through (review RVY3 n1)
+    let (old_prev, old_prev_side) = (with_suffix(lib, ".prev.old"), with_suffix(lib, ".json.prev.old"));
+    let restore_old = || {
+        if old_prev.is_file() {
+            let _ = std::fs::remove_file(&prev);
+            let _ = std::fs::rename(&old_prev, &prev);
+        }
+        if old_prev_side.is_file() {
+            let _ = std::fs::remove_file(&prev_side);
+            let _ = std::fs::rename(&old_prev_side, &prev_side);
+        }
+    };
     if had {
-        let _ = std::fs::remove_file(&prev);
-        let _ = std::fs::remove_file(&prev_side);
+        let _ = std::fs::remove_file(&old_prev);
+        let _ = std::fs::remove_file(&old_prev_side);
+        let _ = std::fs::rename(&prev, &old_prev);
+        let _ = std::fs::rename(&prev_side, &old_prev_side);
         if let Err(e) = std::fs::rename(lib, &prev) {
+            restore_old();
             return fail(format!("The old loader could not be set aside ({e}). Nothing was changed."));
         }
         if carry {
             if let Err(e) = std::fs::rename(&side, &prev_side) {
                 let _ = std::fs::rename(&prev, lib);
+                restore_old();
                 return fail(format!("The old loader could not be set aside ({e}). Nothing was changed."));
             }
         }
@@ -415,8 +431,13 @@ pub fn put_in(new: &Path, lib: &Path, sidecar: Option<&str>) -> Result<(), Strin
                 let _ = std::fs::rename(&prev_side, &side);
             }
         }
+        if had {
+            restore_old();
+        }
         return fail(format!("The new loader could not be put in place ({e}). The old one is still there."));
     }
+    let _ = std::fs::remove_file(&old_prev);
+    let _ = std::fs::remove_file(&old_prev_side);
     match sidecar {
         Some(t) => {
             let tmp = with_suffix(&side, ".tmp");

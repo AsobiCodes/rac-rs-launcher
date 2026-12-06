@@ -157,7 +157,7 @@ pub fn run(src: &ReleaseSource, dest: &Path, want: Option<&str>, t: &Transfer, s
 pub fn run_game(game: &crate::games::GameDef, src: &ReleaseSource, dest: &Path, want: Option<&str>, t: &Transfer, stage: &AtomicU8, version: &Mutex<String>) -> Result<String, ReleaseError> {
     stage.store(STAGE_LOOKUP, Ordering::Relaxed);
     if let Some(m) = want.and_then(|v| if game.id == "rac1" { too_old_message(cfg!(windows), v) } else { None }) {
-        return Err(ReleaseError::Bad(m));
+        return Err(ReleaseError::Msg(m));
     }
     let rel = match want {
         None => src.latest()?,
@@ -219,45 +219,72 @@ pub fn common_top(names: &[String]) -> Option<String> {
 /// Unpacks `zip` into `dest` (top folder stripped). Progress in `t` (uncompressed bytes). On any error or cancel the files written so far are removed.
 pub fn unpack(zip: &Path, dest: &Path, t: &Transfer) -> Result<(), ReleaseError> {
     let f = File::open(zip).map_err(|e| releases::io_error(&e))?;
-    let mut ar = zip::ZipArchive::new(f).map_err(|e| ReleaseError::Bad(format!("the zip is damaged: {e}")))?;
+    let mut ar = zip::ZipArchive::new(f).map_err(damaged)?;
     let mut names = Vec::new();
     let mut total = 0u64;
     for i in 0..ar.len() {
-        let e = ar.by_index(i).map_err(|e| ReleaseError::Bad(e.to_string()))?;
+        let e = ar.by_index(i).map_err(damaged)?;
         names.push(entry_name(&e)?);
         total += e.size();
     }
     // refuse before writing anything
     for n in &names {
         if safe_rel(n).is_none() {
-            return Err(ReleaseError::Bad(format!("the zip holds an unsafe path: {n}")));
+            return Err(unsafe_path(n));
         }
     }
     let top = common_top(&names);
     t.done.store(0, Ordering::Relaxed);
     t.total.store(total.max(1), Ordering::Relaxed);
     let mut written: Vec<PathBuf> = Vec::new();
-    let r = unpack_entries(&mut ar, dest, top.as_deref(), t, &mut written);
+    let mut made: Vec<PathBuf> = Vec::new();
+    let r = unpack_entries(&mut ar, dest, top.as_deref(), t, &mut written, &mut made);
     if r.is_err() {
         for p in written.iter().rev() {
             let _ = std::fs::remove_file(p);
         }
-        for p in written.iter().rev() {
-            if let Some(d) = p.parent() {
-                let _ = std::fs::remove_dir(d); // only when empty
-            }
+        // every folder this unpack made, deepest first (zip folder entries and grandparents of files included), so "Nothing was kept"
+        // is true and a retry into the same folder finds it free (review RVX1-2); remove_dir only takes empty folders
+        made.sort_by_key(|d| std::cmp::Reverse(d.components().count()));
+        for d in &made {
+            let _ = std::fs::remove_dir(d);
         }
     }
     r
 }
 
-fn unpack_entries(ar: &mut zip::ZipArchive<File>, dest: &Path, top: Option<&str>, t: &Transfer, written: &mut Vec<PathBuf>) -> Result<(), ReleaseError> {
+/// `create_dir_all(dir)`, noting every folder it makes below `dest` (folders that already exist, and `dest` itself, are never noted).
+fn make_dirs(dest: &Path, dir: &Path, made: &mut Vec<PathBuf>) -> Result<(), ReleaseError> {
+    let mut missing: Vec<PathBuf> = Vec::new();
+    let mut d = Some(dir);
+    while let Some(p) = d {
+        if p == dest || !p.starts_with(dest) || p.exists() {
+            break;
+        }
+        missing.push(p.to_path_buf());
+        d = p.parent();
+    }
+    std::fs::create_dir_all(dir).map_err(|e| releases::io_error(&e))?;
+    made.extend(missing.into_iter().rev());
+    Ok(())
+}
+
+/// The text of a zip that cannot be read (review RVX1-5: it is the download, not the release information).
+fn damaged(e: impl std::fmt::Display) -> ReleaseError {
+    ReleaseError::Msg(format!("The downloaded zip is damaged ({e}). Click Try again to download it again."))
+}
+
+fn unsafe_path(n: &str) -> ReleaseError {
+    ReleaseError::Msg(format!("The downloaded zip holds an unsafe path ({n}), so it was not unpacked."))
+}
+
+fn unpack_entries(ar: &mut zip::ZipArchive<File>, dest: &Path, top: Option<&str>, t: &Transfer, written: &mut Vec<PathBuf>, made: &mut Vec<PathBuf>) -> Result<(), ReleaseError> {
     let mut buf = vec![0u8; 256 * 1024];
     let mut done = 0u64;
     for i in 0..ar.len() {
-        let mut e = ar.by_index(i).map_err(|e| ReleaseError::Bad(e.to_string()))?;
+        let mut e = ar.by_index(i).map_err(damaged)?;
         let name = entry_name(&e)?;
-        let rel = safe_rel(&name).ok_or_else(|| ReleaseError::Bad(format!("unsafe path {name}")))?;
+        let rel = safe_rel(&name).ok_or_else(|| unsafe_path(&name))?;
         let rel = match top {
             Some(tp) => rel.strip_prefix(tp).map(Path::to_path_buf).unwrap_or(rel),
             None => rel,
@@ -267,11 +294,11 @@ fn unpack_entries(ar: &mut zip::ZipArchive<File>, dest: &Path, top: Option<&str>
         }
         let target = dest.join(&rel);
         if e.is_dir() {
-            std::fs::create_dir_all(&target).map_err(|e| releases::io_error(&e))?;
+            make_dirs(dest, &target, made)?;
             continue;
         }
         if let Some(p) = target.parent() {
-            std::fs::create_dir_all(p).map_err(|e| releases::io_error(&e))?;
+            make_dirs(dest, p, made)?;
         }
         let mut out = File::create(&target).map_err(|e| releases::io_error(&e))?;
         written.push(target.clone());
@@ -279,7 +306,7 @@ fn unpack_entries(ar: &mut zip::ZipArchive<File>, dest: &Path, top: Option<&str>
             if t.cancel.load(Ordering::Relaxed) {
                 return Err(ReleaseError::Cancelled);
             }
-            let n = e.read(&mut buf).map_err(|e| ReleaseError::Bad(e.to_string()))?;
+            let n = e.read(&mut buf).map_err(damaged)?;
             if n == 0 {
                 break;
             }
@@ -331,7 +358,7 @@ fn set_exec_bits(_target: &Path, _mode: Option<u32>, _name: &str) -> Result<(), 
 }
 
 fn entry_name<R: Read + ?Sized>(e: &zip::read::ZipFile<'_, R>) -> Result<String, ReleaseError> {
-    e.name().map(|n| n.into_owned()).map_err(|_| ReleaseError::Bad("the zip holds a name that is not valid text".into()))
+    e.name().map(|n| n.into_owned()).map_err(|_| ReleaseError::Msg("The downloaded zip holds a file name that is not valid text, so it was not unpacked.".into()))
 }
 
 /// True when `dest` can take a fresh unpack: missing, empty, or already only holding our download folder.
@@ -430,8 +457,42 @@ mod tests {
         std::fs::write(&zp, make_zip(&[("rac-rs-1/ok.txt", b"x"), ("rac-rs-1/../../escape.txt", b"bad")])).unwrap();
         let dest = d.join("out");
         let r = unpack(&zp, &dest, &Transfer::default());
-        assert!(matches!(r, Err(ReleaseError::Bad(_))), "{r:?}");
+        assert!(matches!(r, Err(ReleaseError::Msg(ref m)) if m.contains("unsafe path")), "{r:?}");
         assert!(!dest.join("ok.txt").exists() && !d.join("escape.txt").exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Review RVX1-2: a cancel (or a damaged entry) mid-unpack removes the folders the unpack made too (zip folder entries and the
+    /// grandparents of files), so the folder is free again for a retry; folders that were there before stay.
+    #[test]
+    fn a_cancelled_unpack_leaves_no_folders() {
+        let d = scratch("cancel");
+        std::fs::create_dir_all(&d).unwrap();
+        let zp = d.join("game.zip");
+        std::fs::write(
+            &zp,
+            make_zip(&[
+                ("rac-rs-1/", b""),
+                ("rac-rs-1/empty/", b""),
+                ("rac-rs-1/a/b/", b""),
+                ("rac-rs-1/rac-rs/src/engine/x.rs", b"fn x() {}"),
+                ("rac-rs-1/VERSION", b"1.0.0"),
+            ]),
+        )
+        .unwrap();
+        let dest = d.join("game");
+        std::fs::create_dir_all(dest.join(".racl_download")).unwrap();
+        let t = Transfer::default();
+        t.cancel.store(true, Ordering::Relaxed);
+        assert_eq!(unpack(&zp, &dest, &t), Err(ReleaseError::Cancelled));
+        let left: Vec<_> = std::fs::read_dir(&dest).unwrap().filter_map(|e| e.ok()).map(|e| e.file_name()).collect();
+        assert_eq!(left, vec![std::ffi::OsString::from(".racl_download")], "only the folder that was there before stays");
+        assert!(folder_is_free(&dest));
+        // the same unpack without the cancel works into the same folder
+        let t = Transfer::default();
+        unpack(&zp, &dest, &t).unwrap();
+        assert_eq!(std::fs::read_to_string(dest.join("rac-rs").join("src").join("engine").join("x.rs")).unwrap(), "fn x() {}");
+        assert!(dest.join("empty").is_dir() && dest.join("a").join("b").is_dir());
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -513,7 +574,7 @@ mod tests {
         } else {
             // an older release is refused with a message before anything is looked up
             let e = run(&src, &scratch("olddest2"), Some("0.1.0"), &t, &st, &v);
-            assert!(matches!(e, Err(ReleaseError::Bad(ref m)) if m.contains("0.4.1")), "{e:?}");
+            assert!(matches!(e, Err(ReleaseError::Msg(ref m)) if m.contains("0.4.1")), "{e:?}");
         }
         let _ = std::fs::remove_dir_all(&rel);
         let _ = std::fs::remove_dir_all(dest.parent().unwrap());

@@ -31,6 +31,40 @@ pub struct Progress {
     pub disc_words: String,
 }
 
+/// setup.ps1's yellow notice for a mirror that missed ("download of <url> failed (...), trying <host>" / "retrying"): the next mirror may
+/// have worked, so it must not make a later real error read as a network one (review RV106 C1).
+fn is_retry_notice(line: &str) -> bool {
+    let l = line.to_lowercase();
+    // "download of <url> failed (...), trying <host>" / "retrying", and the update download's "download failed (<why>), retrying"
+    ((l.contains("download of ") && l.contains(" failed")) || l.contains("download failed (")) && (l.contains("trying") || l.contains("retrying"))
+        // setup's notices about the libraries' background fetch ("waiting for / stopped / no background download of the libraries ...")
+        // are no verdict: the build decides, and its ERROR line must be shown (RV107 C-M1)
+        || l.contains("background download")
+}
+
+/// A line that cannot make a later real error read as a network one: compile progress, cargo's "warning:" lines (its "spurious network
+/// error" retries end in success) and setup's retry notices.
+fn is_noise_line(line: &str) -> bool {
+    let t = line.trim_start();
+    t.starts_with("Compiling ") || t.to_lowercase().starts_with("warning:") || is_retry_notice(line)
+}
+
+/// Does this (lower-case) text name a network failure? `linux` adds the curl / resolver texts (Windows keeps its old list).
+fn is_net_text(t: &str, linux: bool) -> bool {
+    [
+        "could not download", "failed to download", "couldn't resolve", "could not resolve", "resolve host", "timed out", "unable to connect",
+        "spurious network", "network failure", "failed to get ",
+    ]
+    .iter()
+    .any(|p| t.contains(p))
+        // setup's own rule is per line (`download of .* failed`): the two words from different lines are no network failure
+        || t.lines().any(|l| l.contains("download of ") && l.contains(" failed"))
+        || (linux
+            && ["failed to connect", "connection refused", "connection reset", "name or service not known", "temporary failure in name resolution", "network is unreachable"]
+                .iter()
+                .any(|p| t.contains(p)))
+}
+
 impl Progress {
     pub fn new(update: bool) -> Progress {
         Progress {
@@ -156,6 +190,29 @@ impl Progress {
         self.step_names()[self.step.min(4)]
     }
 
+    /// A copy for drawing: every field, but only the last `keep_log` log lines (the full log can hold 60,000 lines: review RVY3 S1).
+    pub fn snapshot(&self, keep_log: usize) -> Progress {
+        let from = self.log.len().saturating_sub(keep_log);
+        Progress {
+            update: self.update,
+            step: self.step,
+            levels: self.levels,
+            compiled: self.compiled,
+            expect: self.expect,
+            tools_sub: self.tools_sub,
+            vu: self.vu,
+            finished: self.finished,
+            progress: self.progress,
+            last_error: self.last_error.clone(),
+            status: self.status.clone(),
+            shortcut: self.shortcut.clone(),
+            build_t0: self.build_t0,
+            log: self.log[from..].to_vec(),
+            exit_code: self.exit_code,
+            disc_words: self.disc_words.clone(),
+        }
+    }
+
     /// Get-ErrorText: what the player reads when the worker failed.
     pub fn error_text(&self) -> String {
         self.error_text_for(!cfg!(windows))
@@ -168,23 +225,16 @@ impl Progress {
             return "The update could not be downloaded.\n\nPlease check your internet connection and click Try again. Nothing on your PC was changed.".to_string();
         }
         let all = self.log.join("\n");
-        let no_compile: String = self.log.iter().filter(|l| !l.trim_start().starts_with("Compiling ")).cloned().collect::<Vec<_>>().join("\n").to_lowercase();
-        let net_text = [
-            "could not download", "failed to download", "couldn't resolve", "could not resolve", "resolve host", "timed out", "unable to connect",
-            "spurious network", "network failure", "failed to get ",
-        ]
-        .iter()
-        .any(|p| no_compile.contains(p))
-            || (no_compile.contains("download of ") && no_compile.contains(" failed"))
-            // curl / the system resolver, as seen on Linux only (Windows keeps its old list)
-            || (linux
-                && ["failed to connect", "connection refused", "connection reset", "name or service not known", "temporary failure in name resolution", "network is unreachable"]
-                    .iter()
-                    .any(|p| no_compile.contains(p)));
-        // Windows: step 0 is only downloads, so any failure there is a network one. Linux: setup.sh's step (a) also runs the pre-checks
-        // (folder cannot run programs, missing libasound/libudev, no cargo/python3/cc, Rust too old), so there an ERROR line that
-        // is not a network text is shown as it is; "check your internet connection" stays for network texts and for a bare step-0 stop.
-        let net = if linux { net_text || (self.step == 0 && self.last_error.is_empty()) } else { self.step == 0 || net_text };
+        let no_compile: String = self.log.iter().filter(|l| !is_noise_line(l)).cloned().collect::<Vec<_>>().join("\n").to_lowercase();
+        // note: `net_text` can still win over a set `last_error` when an earlier real network line stands in the log (the cargo build
+        // that follows a failed download); transient notices (retries, warnings, background-download notices) are filtered above
+        let net_text = is_net_text(&no_compile, linux);
+        // Both systems: step 0 also checks and installs the tools (Windows setup.ps1: "Rust in toolchain\ is incomplete ...", "Python in
+        // toolchain folder does not run", "could not apply the update: ..."; Linux setup.sh: the pre-checks, missing libasound/libudev, no
+        // cargo/python3/cc, Rust too old), so an ERROR line that is not a network text is shown as it is; "check your internet connection"
+        // stays for network texts (setup's own "could not download ...") and for a bare step-0 stop (review RVX1-1; Windows used to
+        // treat every step-0 failure as a network one).
+        let net = net_text || (self.step == 0 && self.last_error.is_empty());
         let lall = all.to_lowercase();
         let disk = ["no space left", "not enough space", "os error 112", "there is not enough space"].iter().any(|p| lall.contains(p));
         let mut m = format!("The step '{}' did not finish.", self.step_name());
@@ -604,6 +654,34 @@ mod tests {
     }
 
     #[test]
+    fn snapshot_keeps_the_log_tail() {
+        let mut p = Progress::new(false);
+        for i in 0..10 {
+            p.feed_line(&format!("line {i}"));
+        }
+        let s = p.snapshot(3);
+        assert_eq!(s.log, vec!["line 7", "line 8", "line 9"]);
+        assert_eq!(p.snapshot(0).log.len(), 0);
+        assert_eq!(s.step, p.step);
+    }
+
+    #[test]
+    fn retry_line_does_not_hide_a_real_error() {
+        // review RV106 C1: a mirror miss earlier in the log, then a real non-network ERROR in step (a)
+        let mut p = Progress::new(false);
+        p.feed_line("== (a) tools");
+        p.feed_line("download of https://a.example/rust.zip failed (timed out), trying b.example");
+        p.feed_line("ERROR: Rust in toolchain folder does not run (rustc --version: '')");
+        let w = p.error_text_for(false);
+        assert!(!w.contains("internet connection") && w.contains("does not run"), "{w}");
+        // the setup's own download failure keeps the internet text
+        let mut q = Progress::new(false);
+        q.feed_line("== (a) tools");
+        q.feed_line("ERROR: could not download rust.zip");
+        assert!(q.error_text_for(false).contains("internet connection"));
+    }
+
+    #[test]
     fn windows_failure_texts_get_no_linux_hint() {
         // the same logs that give a hint on Linux give the plain old texts on Windows (review S5)
         for lines in [
@@ -699,14 +777,64 @@ mod tests {
         assert!(p.error_text_for(true).contains("internet connection"));
     }
 
+    /// Review RVX1-1: the real `Fail` texts of setup.ps1's step (a) (R&C 2 v0.3 stage_030 L3341 / L3348 / L3491 / L3494 / L3499 / L3502 /
+    /// L3506 / L3510 / L3512; R&C 1 v0.6 has the same lines). None of them is a network failure, so the player must read them.
+    const SETUP_PS1_STEP_A_ERRORS: [&str; 9] = [
+        "Python in toolchain\\ does not run (version: '')",
+        "tools\\rust_unpack.py is missing (needed to install Rust on a drive without hard links); download the game files again",
+        "installing Rust into toolchain\\ failed (exit 1, messages in toolchain\\rust_install.log); run Setup.cmd again",
+        "Rust in toolchain\\ does not run (rustc --version: '')",
+        "Rust in toolchain\\ is incomplete (C:\\Games\\RaC\\toolchain\\rust\\lib\\rustlib\\x86_64-pc-windows-gnu\\bin\\self-contained\\dlltool.exe missing); delete the toolchain folder and run Setup.cmd again",
+        "unpacking the GNU assembler into toolchain\\ failed (see the messages above); run Setup.cmd again",
+        "Rust in toolchain\\ is incomplete (rust-lld.exe missing); delete the toolchain folder and run Setup.cmd again",
+        "unpacking the Rust libraries of x86_64-pc-windows-gnullvm into toolchain\\ failed (see the messages above); run Setup.cmd again",
+        "the Rust libraries of x86_64-pc-windows-gnullvm are missing in toolchain\\; run Setup.cmd again",
+    ];
+
+    /// setup.ps1's update step (u) (stage_030 L2389, R&C 1 v0.6 L2293): exit 1 with the reason; only exit 3 is the download failure.
+    const SETUP_PS1_APPLY_ERRORS: [&str; 3] = [
+        "could not apply the update: The process cannot access the file 'C:\\Games\\RaC\\rac-rs.exe' because it is being used by another process.",
+        "could not apply the update: Access to the path 'C:\\Games\\RaC\\VERSION' is denied.",
+        "could not apply the update: the downloaded version (0.5.1) is not newer than the installed one (0.6.0)",
+    ];
+
     #[test]
-    fn windows_step_0_failures_keep_the_internet_text() {
-        // the Windows texts do not change: step 0 is only downloads there, an ERROR line or not
-        for e in SETUP_SH_STEP_A_ERRORS.iter().take(3).chain(["could not download https://x/y.zip"].iter()) {
+    fn windows_step_0_errors_show_the_real_setup_ps1_text() {
+        for e in SETUP_PS1_STEP_A_ERRORS {
             let t = step_a_failure(false, e, false);
-            assert!(t.contains("Please check your internet connection, then click Try again. Setup continues where it stopped."), "{e}: {t}");
-            assert!(!t.contains(e), "{t}");
+            assert!(t.starts_with("The step 'Download tools' did not finish."), "{e}: {t}");
+            assert!(t.contains(e), "the ERROR text is shown: {e}\n{t}");
+            assert!(!t.contains("internet"), "{e}: {t}");
+            assert!(t.contains("Try again") && t.contains("Copy details"), "{e}: {t}");
         }
+        for e in SETUP_PS1_APPLY_ERRORS {
+            let mut p = Progress::new(true);
+            p.feed_line("== (u) updating");
+            p.feed_line("  downloading v0.6.0 ...");
+            p.feed_line(&format!("ERROR: {e}"));
+            p.exit_code = Some(1);
+            let t = p.error_text_for(false);
+            assert!(t.starts_with("The step 'Download update' did not finish."), "{e}: {t}");
+            assert!(t.contains(e) && !t.contains("internet") && t.contains("Play old version"), "{e}: {t}");
+        }
+    }
+
+    #[test]
+    fn windows_step_0_network_failures_keep_the_internet_text() {
+        // setup.ps1's own download failure (Get-Pinned, stage_030 L2898), after its yellow retry lines
+        let mut p = Progress::new(false);
+        p.feed_line("== (a) tools");
+        p.feed_line("  download of https://static.rust-lang.org/dist/x.tar.xz failed (The remote name could not be resolved: 'static.rust-lang.org'), retrying");
+        p.feed_line("ERROR: could not download https://static.rust-lang.org/dist/x.tar.xz (check the internet connection, then run Setup.cmd again)");
+        let t = p.error_text_for(false);
+        assert!(t.contains("Please check your internet connection, then click Try again. Setup continues where it stopped."), "{t}");
+        // the update download (exit 3) keeps its own text
+        let mut p = Progress::new(true);
+        p.feed_line("== (u) updating");
+        p.feed_line("ERROR: could not download the update: Unable to connect to the remote server");
+        p.exit_code = Some(3);
+        assert!(p.error_text_for(false).starts_with("The update could not be downloaded."));
+        // a step-0 stop with no ERROR line at all keeps the network text
         let mut p = Progress::new(false);
         p.feed_line("== (a) tools");
         assert!(p.error_text_for(false).contains("internet connection"));
@@ -715,5 +843,50 @@ mod tests {
     #[test]
     fn elapsed_format() {
         assert_eq!(format_elapsed(Duration::from_secs(7 * 60 + 12)), "07:12");
+    }
+
+    fn parsed(lines: &[&str]) -> Progress {
+        let mut p = Progress::new(false);
+        p.feed_line("== (d) build");
+        for l in lines {
+            p.feed_line(l);
+        }
+        p
+    }
+
+    #[test]
+    fn background_download_notice_then_build_error_shows_the_error() {
+        let p = parsed(&["  waiting for the background download of the libraries ...", "error: linking with `cc` failed: exit status: 1", "ERROR: cargo build failed"]);
+        for linux in [false, true] {
+            let t = p.error_text_for(linux);
+            assert!(!t.contains("internet connection"), "{t}");
+            assert!(t.contains("cargo build failed"), "{t}");
+        }
+    }
+
+    #[test]
+    fn spurious_network_warning_then_real_error_is_not_a_network_error() {
+        let p = parsed(&["warning: spurious network error (2 tries remaining): [28] Timeout was reached", "ERROR: cargo build failed"]);
+        let t = p.error_text_for(false);
+        assert!(!t.contains("internet connection"), "{t}");
+        assert!(t.contains("cargo build failed"), "{t}");
+    }
+
+    #[test]
+    fn retry_notice_then_success_then_real_error() {
+        let p = parsed(&["  download failed (The operation has timed out.), retrying", "  download of https://x/y.zip failed (timed out), trying mirror.example", "ERROR: generation failed for level 3"]);
+        assert!(is_retry_notice("  download failed (The operation has timed out.), retrying"));
+        let t = p.error_text_for(false);
+        assert!(!t.contains("internet connection"), "{t}");
+        assert!(t.contains("generation failed"), "{t}");
+    }
+
+    #[test]
+    fn a_genuine_single_line_download_failure_is_a_network_error() {
+        let p = parsed(&["ERROR: download of https://example.org/a.zip failed (404)"]);
+        assert!(p.error_text_for(false).contains("internet connection"));
+        // the same words on two different lines are not
+        let q = parsed(&["see the download of the file", "ERROR: link failed"]);
+        assert!(!q.error_text_for(false).contains("internet connection"));
     }
 }

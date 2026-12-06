@@ -1,5 +1,5 @@
 //! The Settings rows of an R&C 2 install: the rows of `rows::ROWS` whose key R&C 2 reads (`pcopts_rc2::RC2_KEYS`), in the same groups,
-//! plus the rows only R&C 2 has and the Strafe row of R&C 2 (on / off: its aim camera is its own, no Shoulder / Steady / lock-on).
+//! plus the rows only R&C 2 has and the Strafe row of R&C 2 (Raised / Shoulder / Off; no Steady / lock-on).
 use super::rows::{self, Group, Kind, Row};
 use crate::pcopts_rc2 as rc2;
 
@@ -10,13 +10,13 @@ const DETAIL3: &[(&str, &str)] = &[("low", "Low"), ("medium", "Medium"), ("high"
 const MOUSE_DIR: &[(&str, &str)] = &[("like", "Like camera"), ("normal", "Normal"), ("inverted", "Inverted")];
 const PICTURE: rows::Pct = rows::Pct { min: 0, max: 100, step: 5 };
 
-/// R&C 2's Strafe aiming row (the key is the same `strafe=on|off`; the game's menu calls the values Raised and Steady, and the right
-/// mouse button strafes either way, modern_rows_input.rs).
+/// R&C 2's Strafe aiming row (game 0.2.1+: Raised / Shoulder / Off, the game's own menu row, `rac2/modern_rows_input.rs`). The file lines are
+/// R&C 1's: `strafe=on|off` plus `aimcam=shoulder`; the right mouse button strafes in every case.
 pub const STRAFE: Row = Row {
     key: "strafe",
     label: "Strafe aiming",
-    help: "Hold the right mouse button to strafe. Raised lifts the camera while you strafe, Steady keeps the camera as it is, like Ratchet & Clank 2.",
-    kind: Kind::Choice(&[("on", "Raised"), ("off", "Steady")]),
+    help: "Hold the right mouse button to strafe. Raised lifts the camera while you strafe, Shoulder aims over the shoulder (needs RAC-RS 2 version 0.3 or newer; older versions play it as Raised), Off keeps the camera as it is, like Ratchet & Clank 2.",
+    kind: Kind::Strafe3,
     default: "on",
     group: Group::Camera,
 };
@@ -32,6 +32,13 @@ pub const ONLY_RC2: &[Row] = &[
     Row { key: "mouse_lr", label: "Mouse left/right", help: "Which way the mouse turns the camera sideways. Like camera follows the game's Left / Right option; Normal and Inverted set it for the mouse alone.", kind: Kind::Choice(MOUSE_DIR), default: "like", group: Group::Camera },
     Row { key: "hudshape", label: "HUD shape", help: "Square draws the top HUD boxes in their real shape on a wide picture. PS2 keeps them stretched, as a PS2 on a 16:9 TV shows them. Works with HUD Sharp on a 16:9 picture. Needs game version 0.2.", kind: Kind::Choice(&[("square", "Square"), ("ps2", "PS2")]), default: "square", group: Group::Display },
     Row { key: "reticle", label: "Reticle aiming", help: "While you strafe, a circle shows the screen centre and the Lancer, Heavy Lancer and Pulse Rifle shoot through it. Off keeps the original aim. Works with Camera Static or Smooth and Strafe aiming Raised. Needs game version 0.2.", kind: Kind::Choice(ON_OFF), default: "on", group: Group::Camera },
+    Row { key: "cloudlook", label: "Cloud look", help: "Per planet gives each planet clouds that fit its painted sky (grey on Smolg, teal on Oozla, pale on Siberius ...). Single fair look uses the one fair-weather look on the day planets only, as before. Only matters while Volumetric clouds is on. Needs game version 0.3.", kind: Kind::Choice(&[("planet", "Per planet"), ("fair", "Single fair look")]), default: "planet", group: Group::Enhanced },
+    // build 103 W (rac2 planet_sun.rs): world shadows. Launcher-only finer knobs; they draw only with Lighting Enhanced and Dynamic shadows not Off.
+    Row { key: "worldshadows", label: "World shadows", help: "Which things of the level cast shadows from the sun. Objects: every building, crate and enemy. Painted: only the shadows painted into the levels, as before. All: the whole world casts, also the big pieces (a test look). Off: no cast shadows from the world. Needs Lighting Enhanced and Dynamic shadows on. Needs game version 0.3.", kind: Kind::Choice(&[("objects", "Objects"), ("painted", "Painted only"), ("all", "All"), ("off", "Off")]), default: "objects", group: Group::Enhanced },
+    Row { key: "worldshadowsize", label: "Shadow caster size", help: "The biggest object that casts a shadow, in metres across. No cap lets the big buildings cast too. Applies with World shadows on Objects.", kind: Kind::Choice(&[("0", "No cap"), ("4", "4 m"), ("8", "8 m"), ("16", "16 m"), ("32", "32 m"), ("64", "64 m")]), default: "0", group: Group::Enhanced },
+    Row { key: "worldshadowrise", label: "Shadow light height", help: "The lowest height of the sun's light, in degrees, for levels without a painted sun. Higher keeps shadows short and near their objects; 35 is the low raking light. Applies with World shadows on Objects or All.", kind: Kind::Choice(&[("35", "35"), ("45", "45"), ("55", "55"), ("65", "65"), ("75", "75"), ("85", "85")]), default: "75", group: Group::Enhanced },
+    Row { key: "worldshadowface", label: "Shadow face test", help: "Walls that face away from the light are not darkened again by a cast shadow. Off darkens them too (the build 103 first look). Applies with World shadows on Objects or All.", kind: Kind::Choice(ON_OFF), default: "on", group: Group::Enhanced },
+    Row { key: "worldshadowroof", label: "Shadows from overhead", help: "Objects hanging more than this far above the camera (roofs, ceilings, bridges) cast no world shadow, so rooms and corridors are not darkened by their own roof. Off lets every overhead object cast (the build 103 first look). Applies with World shadows on Objects or All.", kind: Kind::Choice(&[("off", "Off"), ("1", "1 m"), ("2.5", "2.5 m"), ("4", "4 m"), ("8", "8 m"), ("16", "16 m")]), default: "2.5", group: Group::Enhanced },
     Row { key: "keyprompts", label: "Key names in prompts", help: "While you play with the keyboard, button prompts name the key bound to that button (Enter, Q, E ...). A controller brings back the button pictures. Off keeps the PlayStation buttons.", kind: Kind::Choice(ON_OFF), default: "on", group: Group::Controls },
 ];
 
@@ -45,6 +52,7 @@ fn overrides() -> &'static [Row] {
         let base = |key: &str| *rows::ROWS.iter().find(|r| r.key == key).expect("an R&C 1 row");
         vec![
             STRAFE,
+            Row { help: "Modern 2.0 is the game's new look for every menu (the Arsenal Mastery 2016 style); Modern 1.0 is the plainer look of the menus before it (pick it here only). Original and Classic bring back the game's own PS2 title screen (and the other retail screens); the PC options stay in the new options menu. Original and Classic differ only at the title: Classic shows the retail title page.", ..base("menustyle") },
             Row { default: "classic", help: "Real 3D clouds that drift and change shape, lit by the sun, on the planets with an open sky. Classic is the original sky. They cost speed on some planets.", ..base("clouds") },
             Row { help: "Real moving waves on the sea (with Water on Medium or High).", ..base("waves") },
             Row { help: "Fog while the camera is under water, light patterns from Water Medium, light shafts at High. Off is the original look under water; the water surface stays improved. Set only here: the game's menu has no row for it.", ..base("underwater") },
@@ -55,15 +63,31 @@ fn overrides() -> &'static [Row] {
 }
 
 /// The rows of `group` for the game `game_id` ("rac1": the table of `rows::ROWS`; "rac2": the R&C 2 rows).
-pub fn rows_for(game_id: &str, group: Group) -> Vec<&'static Row> {
+pub fn rows_for(game_id: &str, version: &str, group: Group) -> Vec<&'static Row> {
+    let modern2 = crate::gating::modern2_available(game_id, version);
+    // an install without Modern 2.0 (R&C 1 < 0.6.0, R&C 2 < 0.3.0): the build 99 "Modern" Menu style row, no Weapon grid row
+    let legacy = |r: &'static Row| -> Option<&'static Row> {
+        if modern2 {
+            return Some(r);
+        }
+        match r.key {
+            "menugrid" => None,
+            "menustyle" => Some(if game_id == "rac2" { &LEGACY_STYLE_RC2 } else { &LEGACY_STYLE_RC1 }),
+            _ => Some(r),
+        }
+    };
     if game_id != "rac2" {
-        return rows::rows_of(group).collect();
+        return rows::rows_of(group).filter_map(legacy).collect();
     }
     let own = |r: &'static Row| overrides().iter().find(|o| o.key == r.key).unwrap_or(r);
-    let mut v: Vec<&'static Row> = rows::rows_of(group).filter(|r| rc2::has_row(r.key)).map(own).collect();
+    let mut v: Vec<&'static Row> = rows::rows_of(group).filter(|r| rc2::has_row(r.key)).map(own).filter_map(legacy).collect();
     v.extend(ONLY_RC2.iter().filter(|r| r.group == group));
     v
 }
+
+/// The Menu style row of the games before Modern 2.0 (build 99 labels and help), per game.
+const LEGACY_STYLE_RC1: Row = Row { key: "menustyle", label: "Menu style", help: "Modern is the game's new options menu. Original brings back the game's own pause, title and shop screens and keeps the new options menu for the PC settings. Classic also brings back the original-style option pages.", kind: Kind::Choice(&[("modern", "Modern"), ("original", "Original"), ("classic", "Classic")]), default: "modern", group: Group::Gameplay };
+const LEGACY_STYLE_RC2: Row = Row { help: "Modern is the game's new menus. Original and Classic bring back the game's own PS2 title screen (and the other retail screens); the PC options stay in the new options menu. Original and Classic differ only at the title: Classic shows the retail title page.", ..LEGACY_STYLE_RC1 };
 
 /// The choice an R&C 2 row marks: the file's value, else the row's default. R&C 2 has no "a missing Fur / Fire / Smoke line follows the
 /// preset" rule (no line = High: engine pcopts.rs `graphics_rows`), so `presets::value_of` (R&C 1's reading) is not used here.
@@ -84,7 +108,7 @@ mod tests {
     const GROUPS: [Group; 7] = [Group::Graphics, Group::Display, Group::Enhanced, Group::Camera, Group::Gameplay, Group::Controls, Group::Language];
 
     fn keys(game: &str) -> Vec<&'static str> {
-        GROUPS.iter().flat_map(|g| rows_for(game, *g)).map(|r| r.key).collect()
+        GROUPS.iter().flat_map(|g| rows_for(game, "99.0.0", *g)).map(|r| r.key).collect()
     }
 
     #[test]
@@ -102,10 +126,10 @@ mod tests {
             assert!(!k.contains(key), "{key}");
         }
         assert!(!k.contains(&"buyall"), "R&C 2 parses buyall= but nothing reads it: no row");
-        for must in ["renderer", "display", "lighting", "ao", "fog", "metal", "fur", "camera", "strafe", "intro", "lang", "hudpos", "glyphs", "stickdz", "wheelmouse", "subtitles", "keyprompts", "upscaler", "culling", "framegen", "brightness", "contrast", "metal_detail", "mouse_ud", "mouse_lr", "hudshape", "reticle"] {
+        for must in ["renderer", "display", "lighting", "ao", "fog", "metal", "fur", "camera", "strafe", "intro", "lang", "hudpos", "glyphs", "stickdz", "wheelmouse", "subtitles", "keyprompts", "upscaler", "culling", "framegen", "brightness", "contrast", "metal_detail", "mouse_ud", "mouse_lr", "hudshape", "reticle", "cloudlook", "worldshadows", "worldshadowsize", "worldshadowrise", "worldshadowface", "worldshadowroof", "snow", "surfdetail"] {
             assert!(k.contains(&must), "{must} has no row");
         }
-        assert!(!k.contains(&"lockon_strength") && !k.contains(&"supporters") && !k.contains(&"snow") && !k.contains(&"video60"));
+        assert!(!k.contains(&"lockon_strength") && !k.contains(&"supporters") && !k.contains(&"video60"));
         assert_eq!(k.iter().filter(|x| **x == "strafe").count(), 1);
     }
 
@@ -117,7 +141,7 @@ mod tests {
             assert!(k.contains(&r.key), "{} has no row", r.key);
         }
         for g in GROUPS {
-            for r in rows_for("rac2", g) {
+            for r in rows_for("rac2", "99.0.0", g) {
                 if let Kind::Choice(list) = r.kind {
                     for (v, _) in list {
                         match crate::pcopts_extra::extra_key(r.key) {
@@ -131,7 +155,7 @@ mod tests {
     }
 
     fn rc2_row(key: &str) -> &'static Row {
-        GROUPS.iter().flat_map(|g| rows_for("rac2", *g)).find(|r| r.key == key).unwrap()
+        GROUPS.iter().flat_map(|g| rows_for("rac2", "99.0.0", *g)).find(|r| r.key == key).unwrap()
     }
 
     /// What the page marks with no line in the file is what the R&C 2 game uses (not R&C 1's default or its preset rule).
@@ -154,12 +178,33 @@ mod tests {
         assert_eq!(rc2_row("camspeed").default, "50");
         // no R&C 2 help text names an R&C 1 game version or R&C 1's vendor
         for g in GROUPS {
-            for r in rows_for("rac2", g) {
+            for r in rows_for("rac2", "99.0.0", g) {
                 assert!(!r.help.contains("0.5.") && !r.help.contains("Gadgetron"), "{}: {}", r.key, r.help);
             }
         }
         // R&C 1 keeps its own rows
         assert_eq!(rows::ROWS.iter().find(|r| r.key == "clouds").unwrap().default, "high");
+    }
+
+    /// The Strafe aiming row writes the game's two lines (`strafe=`, `aimcam=`), reads Steady as Raised, and Off keeps `aimcam`.
+    #[test]
+    fn strafe_row_is_raised_shoulder_off() {
+        let at = |t: &str| current_index(&crate::pcopts::Options::parse(t), &STRAFE);
+        assert_eq!([at(""), at("strafe=on"), at("aimcam=shoulder"), at("strafe=off"), at("aimcam=steady"), at("strafe=off
+aimcam=shoulder")], [Some(0), Some(0), Some(1), Some(2), Some(0), Some(2)]);
+        let mut o = crate::pcopts::Options::new();
+        rows::choose(&mut o, &STRAFE, 1);
+        assert_eq!(o.to_text(), "version=1
+strafe=on
+aimcam=shoulder
+");
+        rows::choose(&mut o, &STRAFE, 2);
+        assert_eq!((o.get("strafe"), o.extra("aimcam")), (Some("off"), Some("shoulder")));
+        rows::choose(&mut o, &STRAFE, 0);
+        assert_eq!(o.to_text(), "version=1
+strafe=on
+");
+        assert_eq!(rows::STRAFE3_VALUES.len(), 3);
     }
 
     #[test]
@@ -172,9 +217,22 @@ mod tests {
         assert_eq!(o.to_text(), "version=1\nsubtitles=on\nkeyprompts=off\n");
         assert_eq!(rows::current_index(&o, ONLY_RC2.iter().find(|r| r.key == "subtitles").unwrap()), Some(1));
         let st = &STRAFE;
-        rows::choose(&mut o, st, 1);
+        rows::choose(&mut o, st, 2);
         assert_eq!(o.get("strafe"), Some("off"));
         o.reset_all();
         assert_eq!(o.to_text(), "version=1\n");
+    }
+
+    #[test]
+    fn old_installs_see_the_build_99_menu_style_row() {
+        let style = |g: &str, v: &str| rows_for(g, v, Group::Gameplay).into_iter().find(|r| r.key == "menustyle").unwrap();
+        let grid = |g: &str, v: &str| rows_for(g, v, Group::Gameplay).iter().any(|r| r.key == "menugrid");
+        let labels = |r: &Row| match r.kind { Kind::Choice(l) => l.iter().map(|(_, l)| *l).collect::<Vec<_>>(), _ => vec![] };
+        for (g, old, new) in [("rac1", "0.5.1", "0.6.0"), ("rac2", "0.2.0", "0.3.0")] {
+            assert_eq!(labels(style(g, old)), ["Modern", "Original", "Classic"], "{g} {old}");
+            assert!(!style(g, old).help.contains("2.0") && !grid(g, old), "{g} {old}");
+            assert_eq!(labels(style(g, new)), ["Modern 2.0", "Modern 1.0", "Original", "Classic"], "{g} {new}");
+            assert!(style(g, new).help.contains("2.0") && grid(g, new), "{g} {new}");
+        }
     }
 }

@@ -64,7 +64,9 @@ pub const EXTRA_KEYS: &[ExtraKey] = &[
     ExtraKey { key: "wrenchthrow", values: &["classic", "moving"], default: "classic", unwritten: None },
     ExtraKey { key: "qspause", values: OFF_ON, default: "off", unwritten: None },
     ExtraKey { key: "autogadget", values: OFF_ON, default: "off", unwritten: None },
-    ExtraKey { key: "menustyle", values: &["modern", "classic"], default: "modern", unwritten: Some("modern") },
+    // build 100: `modern` (or no line) = Modern 2.0, `modern1` = Modern 1.0 (launcher only); `menugrid=cards` = the card weapon grid of Modern 2.0
+    ExtraKey { key: "menustyle", values: &["modern", "modern1", "original", "classic"], default: "modern", unwritten: Some("modern") },
+    ExtraKey { key: "menugrid", values: &["honeycomb", "cards"], default: "honeycomb", unwritten: Some("honeycomb") },
     ExtraKey { key: "stickdz", values: &["retail", "small", "minimal"], default: "retail", unwritten: Some("retail") },
     ExtraKey { key: "wheelmouse", values: OFF_ON, default: "off", unwritten: Some("off") },
     ExtraKey { key: "glyphs", values: &["playstation", "letters", "switch"], default: "playstation", unwritten: Some("playstation") },
@@ -82,10 +84,41 @@ pub const EXTRA_KEYS: &[ExtraKey] = &[
     ExtraKey { key: "brightness", values: PICTURE_STEPS, default: "50", unwritten: Some("50") },
     ExtraKey { key: "contrast", values: PICTURE_STEPS, default: "50", unwritten: Some("50") },
     ExtraKey { key: "subtitles", values: OFF_ON, default: "off", unwritten: None },
+    // build 88 (engine ground_tune.rs / snow_option.rs, R&C 1 v0.6, R&C 2 v0.3): Snow & sand. The game removes no line of these; the
+    // launcher writes the default as no line. The numeric ones are read as the nearest listed step (the game clamps any number).
+    ExtraKey { key: "snow", values: &["off", "low", "medium", "high"], default: "high", unwritten: None },
+    ExtraKey { key: "snowdepth", values: &["0", "10", "20", "30", "40", "50", "60"], default: "30", unwritten: Some("30") },
+    ExtraKey { key: "snowrefill", values: &["20", "45", "90", "180", "300", "600"], default: "90", unwritten: Some("90") },
+    ExtraKey { key: "snowmelt", values: ON_OFF, default: "on", unwritten: Some("on") },
+    ExtraKey { key: "meltrefill", values: &["30", "90", "180", "300", "600", "900"], default: "180", unwritten: Some("180") },
+    ExtraKey { key: "craters", values: ON_OFF, default: "on", unwritten: Some("on") },
+    ExtraKey { key: "cratersize", values: &["50", "75", "100", "125", "150", "200"], default: "100", unwritten: Some("100") },
+    ExtraKey { key: "cratersettle", values: &["30", "60", "120", "300", "600", "900"], default: "120", unwritten: Some("120") },
+    ExtraKey { key: "sandsettle", values: &["3", "6", "12", "20", "30", "60"], default: "12", unwritten: Some("12") },
+    ExtraKey { key: "groundwalkers", values: ON_OFF, default: "on", unwritten: Some("on") },
+    ExtraKey { key: "groundpuffs", values: ON_OFF, default: "on", unwritten: Some("on") },
+    ExtraKey { key: "snowrange", values: &["auto", "16", "24", "36", "48", "64"], default: "auto", unwritten: Some("auto") },
+    ExtraKey { key: "cratercoll", values: ON_OFF, default: "on", unwritten: Some("on") },
+    // build 89: the snow / sand a blast throws (engine ground_tune.rs; the game clamps burstamount to 25..200, burstcloud to 50..200)
+    ExtraKey { key: "groundbursts", values: ON_OFF, default: "on", unwritten: Some("on") },
+    ExtraKey { key: "burstamount", values: &["25", "50", "75", "100", "125", "150", "175", "200"], default: "100", unwritten: Some("100") },
+    ExtraKey { key: "burstcloud", values: &["50", "75", "100", "125", "150", "175", "200"], default: "100", unwritten: Some("100") },
     // R&C 2 v0.2 (rac2 hud_layout.rs, build 62): HUD shape, no line = Square (the game removes the line for it)
     ExtraKey { key: "hudshape", values: &["square", "ps2"], default: "square", unwritten: Some("square") },
     // R&C 2 v0.2 (rac2 modern_rows_aim.rs, build 60): Reticle aiming, no line = On (the game writes only `reticle=off`)
     ExtraKey { key: "reticle", values: ON_OFF, default: "on", unwritten: Some("on") },
+    // R&C 2 v0.3 (rac2 planet_clouds.rs, build 88): Cloud look, no line = Per planet
+    ExtraKey { key: "cloudlook", values: &["planet", "fair"], default: "planet", unwritten: Some("planet") },
+    // R&C 2 v0.3 (rac2 planet_sun.rs, build 103 W): world shadows. No line = objects / 0 / 75 / on.
+    ExtraKey { key: "worldshadows", values: &["objects", "painted", "all", "off"], default: "objects", unwritten: Some("objects") },
+    ExtraKey { key: "worldshadowsize", values: &["0", "4", "8", "16", "32", "64"], default: "0", unwritten: Some("0") },
+    ExtraKey { key: "worldshadowrise", values: &["35", "45", "55", "65", "75", "85"], default: "75", unwritten: Some("75") },
+    ExtraKey { key: "worldshadowface", values: ON_OFF, default: "on", unwritten: Some("on") },
+    // build 103_2 W6: a tie whose bottom is more than this many m above the eased camera height casts nothing; off = no overhead rule
+    ExtraKey { key: "worldshadowroof", values: &["off", "1", "2.5", "4", "8", "16"], default: "2.5", unwritten: Some("2.5") },
+    // build 104 (engine detail_option.rs, R&C 1 v0.6, R&C 2 v0.3): Surface detail, no line = Detail + Bump. The game writes every value
+    // (its row's `set_from_ui`), so the launcher's default is no line too (unwritten None, as `snow`).
+    ExtraKey { key: "surfdetail", values: &["off", "detail", "bump"], default: "bump", unwritten: None },
 ];
 
 /// The HUD scale slider (`hudscale=75..150` in steps of 5, no line = 100, the game removes the line at 100).
@@ -132,7 +165,28 @@ pub fn read(e: &ExtraKey, raw: Option<&str>) -> &'static str {
         "fps" => v.parse::<u32>().ok().filter(|&n| n > 0).and_then(|n| nearest(&e.values[1..5], n)),
         // the game reads `70%` and ` 70 `, snaps to 5; snapped to the nearest step of 5; not a number = 50
         "brightness" | "contrast" => v.trim_end_matches('%').trim().parse::<u32>().ok().and_then(|n| nearest(e.values, n.min(100))),
+        // Snow & sand numbers (engine ground_tune.rs): the nearest listed step; `snowrange=auto` or a number below 16 = by level
+        "snowdepth" | "snowrefill" | "meltrefill" | "cratersize" | "cratersettle" | "sandsettle" | "burstamount" | "burstcloud" => v.trim_end_matches(|c: char| c.is_ascii_alphabetic() || c == '%').trim().parse::<f64>().ok().filter(|n| n.is_finite()).and_then(|n| nearest(e.values, n.round().max(0.0) as u32)),
+        // rac2 planet_sun.rs: size = the nearest cap above 0 (0 or not a number = no cap); rise clamps to 35..85 (not a number = 75); face is off only for 0 / off
+        "worldshadowsize" => Some(v.parse::<f64>().ok().filter(|n| n.is_finite() && *n > 0.0).and_then(|n| nearest(&e.values[1..], n.round().max(1.0) as u32)).unwrap_or("0")),
+        "worldshadowrise" => v.parse::<f64>().ok().filter(|n| n.is_finite()).and_then(|n| nearest(e.values, n.clamp(35.0, 85.0).round() as u32)),
+        "worldshadowface" if matches!(v.as_str(), "0" | "off") => Some("off"),
+        // planet_sun.rs `roof_of`: off / none / no / false = no rule, a number clamps to 0..200 m (the nearest listed step), anything else = 2.5
+        "worldshadowroof" if matches!(v.as_str(), "off" | "none" | "no" | "false") => Some("off"),
+        "worldshadowroof" => v.parse::<f64>().ok().filter(|n| n.is_finite()).map(|n| n.clamp(0.0, 200.0)).and_then(|n| e.values[1..].iter().copied().min_by(|a, b| (a.parse::<f64>().unwrap_or(0.0) - n).abs().total_cmp(&(b.parse::<f64>().unwrap_or(0.0) - n).abs()))),
+        "snowrange" if v == "auto" || v == "0" => Some("auto"),
+        "snowrange" => v.trim_end_matches(|c: char| c.is_ascii_alphabetic()).trim().parse::<u32>().ok().and_then(|n| nearest(&e.values[1..], n)),
+        // the game reads these on / off switches as engine ground_tune.rs `parse_bool` (1 true yes = on, 0 false no = off)
+        "snowmelt" | "craters" | "groundwalkers" | "groundpuffs" | "cratercoll" | "groundbursts" if matches!(v.as_str(), "1" | "true" | "yes") => Some("on"),
+        "snowmelt" | "craters" | "groundwalkers" | "groundpuffs" | "cratercoll" | "groundbursts" if matches!(v.as_str(), "0" | "false" | "no") => Some("off"),
         "wheelmouse" if v == "1" || v == "true" => Some("on"),
+        // engine detail_option.rs `parse`: 0 / 1 / 2 and `on` (= bump) too; anything else = bump
+        "surfdetail" => match v.as_str() {
+            "0" => Some("off"),
+            "1" => Some("detail"),
+            "2" | "on" => Some("bump"),
+            _ => found(&v),
+        },
         // rac2 modern_rows_aim.rs `option_on`: Off only for off / 0 / false, everything else On (hudshape needs no arm: the game reads only `ps2` as off-square, as `found` does)
         "reticle" if matches!(v.as_str(), "0" | "false") => Some("off"),
         // these read On only for `on` (supporters, qspause, autogadget, wheelmouse) or Off only for `off` (underwater): the default covers the rest
@@ -281,6 +335,51 @@ reticle=0
         assert_eq!(o.extra("reticle"), Some("off"));
         write(&mut o, extra_key("reticle").unwrap(), "on");
         assert_eq!(o.extra("reticle"), None);
+    }
+
+    /// Surface detail (build 104): the game's spellings (engine detail_option.rs `parse`), no line / unknown = Detail + Bump.
+    #[test]
+    fn surface_detail_reads_like_the_game() {
+        let e = extra_key("surfdetail").unwrap();
+        let got: Vec<&str> = [None, Some("Off"), Some(" detail "), Some("bump"), Some("0"), Some("1"), Some("2"), Some("on"), Some("x")].into_iter().map(|v| read(e, v)).collect();
+        assert_eq!(got, ["bump", "off", "detail", "bump", "off", "detail", "bump", "bump", "bump"]);
+    }
+
+    /// Snow & sand keys (build 88): numbers read as the nearest listed step, the default writes no line, the switches take the game's spellings.
+    #[test]
+    fn snow_and_sand_keys_read_and_write_like_the_game() {
+        assert_eq!([r("snowdepth", None), r("snowdepth", Some("45")), r("snowdepth", Some("999")), r("snowdepth", Some("deep")), r("snowdepth", Some("20cm"))], ["30", "40", "60", "30", "20"]);
+        assert_eq!([r("snowrange", None), r("snowrange", Some("Auto")), r("snowrange", Some("40")), r("snowrange", Some("3")), r("snowrange", Some("0"))], ["auto", "auto", "36", "16", "auto"]);
+        assert_eq!([r("cratersize", Some("150%")), r("sandsettle", Some("1")), r("cratersettle", Some("700"))], ["150", "3", "600"]);
+        assert_eq!([r("snowmelt", Some("0")), r("craters", Some("No")), r("cratercoll", Some("false")), r("cratercoll", Some("yes")), r("groundpuffs", Some("x"))], ["off", "off", "off", "on", "on"]);
+        assert_eq!([r("snow", None), r("snow", Some("Low")), r("snow", Some("bogus"))], ["high", "low", "high"]);
+        let mut o = Options::parse("version=1
+");
+        write(&mut o, extra_key("snowdepth").unwrap(), "50");
+        write(&mut o, extra_key("cratercoll").unwrap(), "off");
+        write(&mut o, extra_key("snowrange").unwrap(), "auto");
+        assert_eq!(o.to_text(), "version=1
+snowdepth=50
+cratercoll=off
+");
+        write(&mut o, extra_key("snowdepth").unwrap(), "30");
+        write(&mut o, extra_key("cratercoll").unwrap(), "on");
+        assert_eq!(o.to_text(), "version=1
+", "the defaults write no line");
+    }
+
+    /// Build 100: Menu style Modern 2.0 / Modern 1.0 / Original / Classic and the Weapon grid round trip.
+    #[test]
+    fn menu_style_and_grid_round_trip() {
+        assert_eq!([r("menustyle", None), r("menustyle", Some("modern")), r("menustyle", Some("MODERN1")), r("menustyle", Some("original")), r("menustyle", Some("x"))], ["modern", "modern", "modern1", "original", "modern"]);
+        assert_eq!([r("menugrid", None), r("menugrid", Some("Cards")), r("menugrid", Some("hex"))], ["honeycomb", "cards", "honeycomb"]);
+        let mut o = Options::parse("version=1\n");
+        write(&mut o, extra_key("menustyle").unwrap(), "modern1");
+        write(&mut o, extra_key("menugrid").unwrap(), "cards");
+        assert_eq!(o.to_text(), "version=1\nmenustyle=modern1\nmenugrid=cards\n");
+        write(&mut o, extra_key("menustyle").unwrap(), "modern");
+        write(&mut o, extra_key("menugrid").unwrap(), "honeycomb");
+        assert_eq!(o.to_text(), "version=1\n", "Modern 2.0 and Honeycomb write no line");
     }
 
     #[test]

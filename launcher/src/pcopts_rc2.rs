@@ -86,12 +86,36 @@ pub const RC2_KEYS: &[Rc2Key] = &[
     k("mouse_ud", InGame, "like camera (no line) | normal | inverted (rac2/modcam_mouseinv.rs)"),
     k("mouse_lr", InGame, "like camera (no line) | normal | inverted (rac2/modcam_mouseinv.rs)"),
     k("reticle", InGame, "Reticle aiming: on (no line) | off (rac2 modern_rows_aim.rs, v0.2)"),
-    k("strafe", InGame, "on | off (raised strafe aim); no Shoulder / Steady / lock-on rows: R&C 2 has its own"),
+    k("snow", InGame, "Snow & sand: off | low | medium | high (rac2 modern_rows_snow.rs, engine snow_option.rs, v0.3)"),
+    k("surfdetail", InGame, "Surface detail: off | detail | bump (rac2 modern_rows_detail.rs, engine detail_option.rs, v0.3)"),
+    k("snowdepth", InGame, "raised snow layer, 0..60 cm (engine ground_tune.rs, v0.3, launcher-only row)"),
+    k("snowrefill", InGame, "snow refill time, 20..600 s (launcher-only row)"),
+    k("snowmelt", InGame, "fire melts snow: on | off (launcher-only row)"),
+    k("meltrefill", InGame, "melted snow returns, 30..900 s (launcher-only row)"),
+    k("craters", InGame, "explosions dig craters: on | off (launcher-only row)"),
+    k("cratersize", InGame, "crater size, 50..200 % (launcher-only row)"),
+    k("cratersettle", InGame, "sand crater settle time, 30..900 s (launcher-only row)"),
+    k("sandsettle", InGame, "sand footprint time, 3..60 s (launcher-only row)"),
+    k("groundwalkers", InGame, "enemy footprints: on | off (launcher-only row)"),
+    k("groundpuffs", InGame, "snow and sand puffs: on | off (launcher-only row)"),
+    k("groundbursts", InGame, "blasts throw snow and sand: on | off (engine ground_tune.rs, v0.3, launcher-only row)"),
+    k("burstamount", InGame, "blast snow / sand amount, 25..200 % (launcher-only row)"),
+    k("burstcloud", InGame, "blast powder / dust cloud time, 50..200 % (launcher-only row)"),
+    k("snowrange", InGame, "snow layer distance, auto | 16..64 m (launcher-only row)"),
+    k("cratercoll", InGame, "Craters are real ground (dirt and sand): on (no line) | off (rac2 modern_rows_crater.rs, v0.3)"),
+    k("cloudlook", InGame, "Cloud look: planet (no line) | fair (rac2 planet_clouds.rs, v0.3)"),
+    k("worldshadows", InGame, "world shadows: objects (no line) | painted | all | off (rac2 planet_sun.rs, v0.3, launcher-only row)"),
+    k("worldshadowsize", InGame, "caster size cap in m, 0 = no cap (rac2 planet_sun.rs, v0.3, launcher-only row)"),
+    k("worldshadowrise", InGame, "key light min height 35..85 deg, default 75 (rac2 planet_sun.rs, v0.3, launcher-only row)"),
+    k("worldshadowface", InGame, "receiver face test: on (no line) | off (rac2 planet_sun.rs, v0.3, launcher-only row)"),
+    k("worldshadowroof", InGame, "overhead rule in m: 2.5 (no line) | off | 0..200 (rac2 planet_sun.rs, v0.3, launcher-only row)"),
+    k("strafe", InGame, "on | off (Off) + aimcam=shoulder (Shoulder); aimcam=steady reads as Raised; no lock-on row (rac2 modern_rows_input.rs, v0.2.1)"),
     // gameplay
     k("buyall", NoRow, "parsed by the engine's pcopts.rs, but nothing in rac2 reads it (the vendor's Buy all ammo row is always there): no Settings row (audit at build 53)"),
     k("intro", InGame, "row 58: skip the boot logo movie (rac2 options.rs intro_skip; the movie side may still be a lane's)"),
     k("skipcut", InGame, "Start skips cutscenes"),
-    k("menustyle", InGame, "modern | classic"),
+    k("menustyle", InGame, "modern (2.0, no line) | modern1 (1.0, launcher only) | original | classic"),
+    k("menugrid", InGame, "weapon grid of Modern 2.0: honeycomb (no line) | cards (launcher only)"),
     k("subtitles", InGame, "movie subtitles on | off (R&C 2 only)"),
     // controls
     k("wheelmouse", InGame, "Quick Select with the mouse"),
@@ -124,7 +148,7 @@ pub fn has_row(key: &str) -> bool {
 }
 
 /// Keys R&C 1 has that R&C 2 does not read (the Settings page of an R&C 2 install leaves them out).
-pub const NOT_IN_RC2: &[&str] = &["lockon", "lockon_strength", "supporters", "wrenchthrow", "qspause", "autogadget", "aimcam"];
+pub const NOT_IN_RC2: &[&str] = &["lockon", "lockon_strength", "supporters", "wrenchthrow", "qspause", "autogadget"];
 
 #[cfg(test)]
 mod tests {

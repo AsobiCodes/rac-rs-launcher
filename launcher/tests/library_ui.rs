@@ -288,20 +288,23 @@ fn a_crash_marker_is_recovered_at_the_next_start() {
 #[cfg(windows)]
 #[test]
 fn a_marker_stays_while_the_game_is_still_running() {
-    use std::os::windows::fs::OpenOptionsExt;
     let (a, e) = lib_app("marker_busy", &["0.4.0"]);
     let g = game_by_id("rac1").unwrap();
     a.profiles.swap_in(g, "default").unwrap();
     write(&e.roots[0].join("player/pc_options.txt"), "version=1\nwater=medium\n");
     drop(a);
-    // a handle that denies sharing = what a running exe looks like to platform::exe_in_use
-    let _lock = std::fs::OpenOptions::new().read(true).share_mode(0).open(e.roots[0].join("build/release/rac-rs.exe")).unwrap();
+    // a really running program at the game's exe path (platform::exe_in_use asks the process list)
+    let exe = e.roots[0].join("build/release/rac-rs.exe");
+    let sys = std::path::PathBuf::from(std::env::var("SystemRoot").unwrap_or_else(|_| "C:/Windows".into())).join("System32/ping.exe");
+    std::fs::copy(&sys, &exe).unwrap();
+    let mut child = std::process::Command::new(&exe).args(["-n", "60", "127.0.0.1"]).stdout(std::process::Stdio::null()).spawn().unwrap();
     let lib = Library::load(&e.data);
     let b = App::with_library(e.data.clone(), lib, None, None);
     assert!(b.game_external, "a game started by another launcher is noticed");
     assert!(b.profiles.pending_marker().is_some(), "not copied back while it runs");
     assert!(!profile_options(&e.roots[0], "default").contains("water=medium"));
-    drop(_lock);
+    let _ = child.kill();
+    let _ = child.wait();
     cleanup(&e);
 }
 

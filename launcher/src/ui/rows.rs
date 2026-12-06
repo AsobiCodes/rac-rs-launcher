@@ -37,6 +37,8 @@ pub enum Kind {
     Camera,
     /// The Strafe aiming row: Raised / Shoulder / Steady / Off, stored as `strafe=` plus `aimcam=` (`Options::strafe_byte`).
     Strafe,
+    /// R&C 2's Strafe aiming row: Raised / Shoulder / Off (`STRAFE3_VALUES`), the same two keys as `Strafe`; the file's Steady reads as Raised.
+    Strafe3,
     /// A percent slider: Camera speed (no key = the game's own Slow / Medium / Fast row), Mouse speed, Lock-on strength, Metal reflections
     /// and HUD scale (no key = the row's `default`).
     Percent(Pct),
@@ -249,6 +251,27 @@ pub const ROWS: &[Row] = &[
         group: Group::Enhanced,
     },
     Row { key: "culling", label: "Culling", help: "Skips drawing what the camera cannot see. On is faster and looks the same. Off gains nothing and puts a heavy load on the PC.", kind: Kind::Culling, default: "on", group: Group::Graphics },
+    // build 88: Snow & sand (R&C 1 v0.6, R&C 2 v0.3; engine snow_option.rs / ground_tune.rs). The game's Graphics row sets `snow`, its Game row
+    // "Craters" (game Game page) sets `cratercoll`; the fine knobs below are set only here.
+    Row { key: "snow", label: "Snow & sand", help: "Footprints, deep knee-high snow, melting and craters in snow and sand. Off is the original ground. Needs game version 0.6 (R&C 2: RAC-RS 2 version 0.3).", kind: Kind::Choice(LEVELS), default: "high", group: Group::Graphics },
+    // build 104: Surface detail (R&C 1 v0.6, R&C 2 v0.3; engine detail_option.rs); the game's Graphics row sets it too
+    Row { key: "surfdetail", label: "Surface detail", help: "Fine grain and relief on walls and floors. Detail adds the grain only; Detail + Bump adds the relief too. Off is the original look. Needs game version 0.6 (R&C 2: RAC-RS 2 version 0.3).", kind: Kind::Choice(&[("off", "Off"), ("detail", "Detail"), ("bump", "Detail + Bump")]), default: "bump", group: Group::Graphics },
+    Row { key: "snowdepth", label: "Snow depth", help: "How deep the snow layer is on the snow planets. 0 leaves footprints only, no raised snow. Needs Snow & sand on.", kind: Kind::Choice(&[("0", "Prints only"), ("10", "10 cm"), ("20", "20 cm"), ("30", "30 cm"), ("40", "40 cm"), ("50", "50 cm"), ("60", "60 cm")]), default: "30", group: Group::Graphics },
+    Row { key: "snowrefill", label: "Snow refill time", help: "How long a trench or footprint in snow takes to fill up again.", kind: Kind::Choice(&[("20", "20 s"), ("45", "45 s"), ("90", "90 s"), ("180", "3 min"), ("300", "5 min"), ("600", "10 min")]), default: "90", group: Group::Graphics },
+    Row { key: "snowmelt", label: "Fire melts snow", help: "Flames melt the snow they touch. Off: fire leaves snow as it is.", kind: Kind::Choice(ON_OFF), default: "on", group: Group::Graphics },
+    Row { key: "meltrefill", label: "Melted snow returns", help: "How long melted ground takes to be covered in snow again.", kind: Kind::Choice(&[("30", "30 s"), ("90", "90 s"), ("180", "3 min"), ("300", "5 min"), ("600", "10 min"), ("900", "15 min")]), default: "180", group: Group::Graphics },
+    Row { key: "craters", label: "Craters", help: "Explosions dig craters in sand and blast pits in snow. Off: explosions leave the ground alone.", kind: Kind::Choice(ON_OFF), default: "on", group: Group::Graphics },
+    Row { key: "cratersize", label: "Crater size", help: "How wide explosion craters are, in percent of the normal size (the depth follows).", kind: Kind::Choice(&[("50", "50%"), ("75", "75%"), ("100", "100%"), ("125", "125%"), ("150", "150%"), ("200", "200%")]), default: "100", group: Group::Graphics },
+    Row { key: "cratersettle", label: "Crater settle time", help: "How long a sand crater stays before it slowly flattens out.", kind: Kind::Choice(&[("30", "30 s"), ("60", "1 min"), ("120", "2 min"), ("300", "5 min"), ("600", "10 min"), ("900", "15 min")]), default: "120", group: Group::Graphics },
+    Row { key: "sandsettle", label: "Sand footprint time", help: "How fast footprints in sand slide back.", kind: Kind::Choice(&[("3", "3 s"), ("6", "6 s"), ("12", "12 s"), ("20", "20 s"), ("30", "30 s"), ("60", "1 min")]), default: "12", group: Group::Graphics },
+    Row { key: "groundwalkers", label: "Enemy footprints", help: "Enemies leave footprints and trenches in snow and sand too.", kind: Kind::Choice(ON_OFF), default: "on", group: Group::Graphics },
+    Row { key: "groundpuffs", label: "Snow and sand puffs", help: "Kicked-up powder and sand when you run through snow or sand.", kind: Kind::Choice(ON_OFF), default: "on", group: Group::Graphics },
+    // build 89: the snow / sand a blast throws (engine viewer/groundfx/burst.rs)
+    Row { key: "groundbursts", label: "Blasts throw snow and sand", help: "Explosions on snow throw clumps and a powder cloud; on sand they throw grains and a dust cloud. Off: no thrown snow or sand.", kind: Kind::Choice(ON_OFF), default: "on", group: Group::Graphics },
+    Row { key: "burstamount", label: "Thrown snow and sand", help: "How much snow or sand an explosion throws, in percent. Less is faster. The Snow & sand level also sets how much.", kind: Kind::Choice(&[("25", "25%"), ("50", "50%"), ("75", "75%"), ("100", "100%"), ("125", "125%"), ("150", "150%"), ("175", "175%"), ("200", "200%")]), default: "100", group: Group::Graphics },
+    Row { key: "burstcloud", label: "Powder and dust clouds", help: "How long the powder or dust cloud of an explosion hangs in the air, in percent.", kind: Kind::Choice(&[("50", "50%"), ("75", "75%"), ("100", "100%"), ("125", "125%"), ("150", "150%"), ("175", "175%"), ("200", "200%")]), default: "100", group: Group::Graphics },
+    Row { key: "snowrange", label: "Snow layer distance", help: "How far away the deep snow is drawn, in metres. Auto picks it per planet; less is faster.", kind: Kind::Choice(&[("auto", "Auto"), ("16", "16 m"), ("24", "24 m"), ("36", "36 m"), ("48", "48 m"), ("64", "64 m")]), default: "auto", group: Group::Graphics },
+    Row { key: "cratercoll", label: "Craters are real ground", help: "A crater an explosion digs (in sand, and in dirt) is real ground: you and the enemies step down into it. Off keeps craters a picture. Also the game's Game > Craters row. Needs Snow & sand and Craters on.", kind: Kind::Choice(ON_OFF), default: "on", group: Group::Gameplay },
     Row { key: "supporters", label: "Supporter drawings", help: "The children's drawings made for the Ko-fi supporters, on the walls of Ratchet's garage on Veldin. Works with any Lighting.", kind: Kind::Choice(OFF_ON), default: "off", group: Group::Graphics },
     Row { key: "camera", label: "Camera", help: "Classic is the original camera. Static is a plain modern camera. Smooth is the modern camera that follows Ratchet smoothly.", kind: Kind::Camera, default: "smooth", group: Group::Camera },
     Row { key: "camspeed", label: "Camera speed", help: "How fast the right stick turns the camera, in percent. Default uses the game's own setting.", kind: Kind::Percent(PCT_CAMSPEED), default: "", group: Group::Camera },
@@ -290,7 +313,8 @@ pub const ROWS: &[Row] = &[
         group: Group::Gameplay,
     },
     Row { key: "skipcut", label: "Start skips cutscenes", help: "Pressing Start during a cutscene skips it. Off plays every cutscene to the end (the original rule).", kind: Kind::Choice(ON_OFF), default: "on", group: Group::Gameplay },
-    Row { key: "menustyle", label: "Menu style", help: "Modern is the game's new options menu. Classic brings back the original-style option pages.", kind: Kind::Choice(&[("modern", "Modern"), ("classic", "Classic")]), default: "modern", group: Group::Gameplay },
+    Row { key: "menustyle", label: "Menu style", help: "Modern 2.0 is the game's new look for every menu: the Arsenal Mastery 2016 style with hex weapon plates and gold selection. Modern 1.0 is the plainer look of the menus from version 0.5 on (this launcher is the only place to pick it). Original brings back the game's own pause, title and shop screens and keeps the new options menu for the PC settings. Classic also brings back the original-style option pages.", kind: Kind::Choice(&[("modern", "Modern 2.0"), ("modern1", "Modern 1.0"), ("original", "Original"), ("classic", "Classic")]), default: "modern", group: Group::Gameplay },
+    Row { key: "menugrid", label: "Weapon grid", help: "How the Weapons page lays out your weapons in Modern 2.0. Honeycomb is a field of hex plates; Cards is a grid of cut-corner cards. Needs Menu style Modern 2.0.", kind: Kind::Choice(&[("honeycomb", "Honeycomb"), ("cards", "Cards")]), default: "honeycomb", group: Group::Gameplay },
     Row { key: "stickdz", label: "Stick dead zone", help: "How far a stick must move before the game notices it. High (the original) ignores small drifts of a worn stick.", kind: Kind::Choice(&[("retail", "High"), ("small", "Medium"), ("minimal", "Low")]), default: "retail", group: Group::Controls },
     Row { key: "wheelmouse", label: "Quick Select with the mouse", help: "Opens the Quick Select ring with the mouse and picks a weapon by moving the mouse.", kind: Kind::Choice(OFF_ON), default: "off", group: Group::Controls },
     Row { key: "glyphs", label: "Button glyphs", help: "The button pictures in prompts and menus. Letters shows A B X Y; the Switch set swaps the letters like a Switch controller.", kind: Kind::Choice(&[("playstation", "PlayStation"), ("letters", "Letters"), ("switch", "Letters (Switch)")]), default: "playstation", group: Group::Controls },
@@ -311,6 +335,16 @@ pub fn rows_of(group: Group) -> impl Iterator<Item = &'static Row> {
 pub const CAMERA_LABELS: [&str; 3] = ["Classic", "Static", "Smooth"];
 /// The Strafe aiming row's choices in order (`Options::strafe_byte`): (name for the gating table, label).
 pub const STRAFE_VALUES: [(&str, &str); 4] = [("raised", "Raised"), ("shoulder", "Shoulder"), ("steady", "Steady"), ("off", "Off")];
+/// R&C 2's Strafe aiming choices (the game's menu: `modern_rows_input.rs`): Raised, Shoulder, Off.
+pub const STRAFE3_VALUES: [(&str, &str); 3] = [("raised", "Raised"), ("shoulder", "Shoulder"), ("off", "Off")];
+/// `Options::strafe_byte` -> index of `STRAFE3_VALUES` (Steady reads as Raised) and back.
+pub fn strafe3_index(o: &Options) -> usize {
+    match o.strafe_byte() {
+        crate::pcopts::STRAFE_SHOULDER => 1,
+        crate::pcopts::STRAFE_OFF => 2,
+        _ => 0,
+    }
+}
 /// The Culling row's choices: (file value, label).
 pub const CULLING_VALUES: [(&str, &str); 2] = [("on", "On"), ("off", "Off")];
 
@@ -327,6 +361,7 @@ pub fn current_index(o: &Options, row: &Row) -> Option<usize> {
         }
         Kind::Camera => Some(o.camera_byte() as usize),
         Kind::Strafe => Some(o.strafe_byte() as usize),
+        Kind::Strafe3 => Some(strafe3_index(o)),
         Kind::Percent(_) => None,
         Kind::Culling => Some(culling_index(o, super::presets::CULLING_RESET_VERSION)),
     }
@@ -345,6 +380,7 @@ pub fn choose(o: &mut Options, row: &Row, idx: usize) {
         }
         Kind::Camera => o.set_camera_byte(idx.min(2) as u8),
         Kind::Strafe => o.set_strafe_byte(idx.min(STRAFE_VALUES.len() - 1) as u8),
+        Kind::Strafe3 => o.set_strafe_byte([crate::pcopts::STRAFE_RAISED, crate::pcopts::STRAFE_SHOULDER, crate::pcopts::STRAFE_OFF][idx.min(2)]),
         Kind::Percent(_) => {}
         Kind::Culling => choose_culling(o, idx),
     }
@@ -401,7 +437,15 @@ pub fn inactive_note(o: &Options, key: &str) -> Option<&'static str> {
         "renderscale" => (ex("upscaler") != Some("off")).then_some("Applies while the Upscaler is Off (FSR and DLSS pick their own size)."),
         "lockon_strength" => (val("lockon") == Some("off")).then_some("Applies while Lock-on circle is Auto or On."),
         "metal_reflect" => (val("metal") != Some("on")).then_some("Applies while Metal is On."),
+        "menugrid" => (ex("menustyle") != Some("modern")).then_some("Applies while Menu style is Modern 2.0."),
         "underwater" => (val("water") == Some("classic")).then_some("Applies with Water on Low, Medium or High."),
+        "snowdepth" | "snowrefill" | "snowmelt" | "meltrefill" | "craters" | "cratersize" | "cratersettle" | "sandsettle" | "groundwalkers" | "groundpuffs" | "snowrange" | "cratercoll" | "groundbursts" | "burstamount" | "burstcloud" if ex("snow") == Some("off") => Some("Applies while Snow & sand is not Off."),
+        "worldshadows" | "worldshadowsize" | "worldshadowrise" | "worldshadowface" | "worldshadowroof" if val("shadows") == Some("off") => Some("Applies while Dynamic shadows is not Off."),
+        "worldshadowsize" | "worldshadowrise" | "worldshadowface" | "worldshadowroof" if ex("worldshadows") == Some("off") => Some("Applies while World shadows is not Off."),
+        "worldshadowsize" if ex("worldshadows") != Some("objects") => Some("Applies while World shadows is Objects."),
+        "worldshadowrise" | "worldshadowface" | "worldshadowroof" if ex("worldshadows") == Some("painted") => Some("Applies while World shadows is Objects or All."),
+        "burstamount" | "burstcloud" if ex("groundbursts") == Some("off") => Some("Applies while Blasts throw snow and sand is On."),
+        "cratersize" | "cratersettle" | "cratercoll" if ex("craters") == Some("off") => Some("Applies while Craters is On."),
         _ => None,
     }
 }
@@ -455,6 +499,7 @@ mod tests {
             "camera", "camspeed", "mousespeed", "strafe", "lockon", "lockon_strength", "refill", "menustyle", "displaymode", "aspect", "rscale", "fps", "smoothing", "hud", "hudpos", "hudscale", "particles",
             "metal", "metal_reflect", "fire", "smoke", "fur", "furstyle", "supporters", "wrenchthrow", "qspause", "autogadget", "lighting", "ao", "shadows", "gi", "sunrays", "draw", "culling", "vegetation",
             "water", "waves", "underwater", "fog", "clouds", "renderer", "stickdz", "wheel", "glyphs", "intro", "skipcut", "upscaler", "upscale_q",
+            "snow", "surfdetail",
         ];
         // the Preset row is the Settings page's preset selector; Left / Right and Up / Down live in the game's memory card
         let elsewhere = ["preset", "leftright", "updown"];

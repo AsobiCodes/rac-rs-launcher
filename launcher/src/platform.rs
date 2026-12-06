@@ -318,6 +318,81 @@ pub fn recycle(p: &Path) -> Result<(), String> {
     trash::delete(p).map_err(|e| e.to_string())
 }
 
+/// Windows: is a process running whose image file is `exe`? None = the process list could not be read.
+#[cfg(windows)]
+pub fn windows_exe_running(exe: &Path) -> Option<bool> {
+    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS};
+    use windows_sys::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION};
+    let norm = |p: &Path| -> String { std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf()).to_string_lossy().trim_start_matches(r"\\?\").to_lowercase() };
+    let want = norm(exe);
+    let name = exe.file_name()?.to_string_lossy().to_lowercase();
+    unsafe {
+        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snap == INVALID_HANDLE_VALUE || snap.is_null() {
+            return None;
+        }
+        let mut e: PROCESSENTRY32W = std::mem::zeroed();
+        e.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+        let mut found = false;
+        let mut unknown = false; // [b109 A-m2] a same-name process whose image path could not be read
+        let mut ok = Process32FirstW(snap, &mut e) != 0;
+        while ok {
+            let len = e.szExeFile.iter().position(|&c| c == 0).unwrap_or(e.szExeFile.len());
+            // same file name first (cheap), then the full image path
+            if String::from_utf16_lossy(&e.szExeFile[..len]).to_lowercase() == name {
+                let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, e.th32ProcessID);
+                if !h.is_null() {
+                    let mut buf = [0u16; 1024];
+                    let mut n = buf.len() as u32;
+                    if QueryFullProcessImageNameW(h, 0, buf.as_mut_ptr(), &mut n) != 0 {
+                        let got = String::from_utf16_lossy(&buf[..n as usize]);
+                        if norm(Path::new(&got)) == want {
+                            found = true;
+                        }
+                    } else {
+                        unknown = true; // path longer than the buffer, or the query was refused
+                    }
+                    CloseHandle(h);
+                } else {
+                    unknown = true; // another account's / a protected process
+                }
+                if found {
+                    break;
+                }
+            }
+            ok = Process32NextW(snap, &mut e) != 0;
+        }
+        CloseHandle(snap);
+        exe_running_verdict(found, unknown)
+    }
+}
+
+/// [b109 A-m2] The answer of `windows_exe_running`: a match is "running"; no match while a same-name process could not be read is
+/// unknown (None: the caller falls back to the write probe); else "not running".
+#[cfg(any(windows, test))]
+fn exe_running_verdict(found: bool, unknown: bool) -> Option<bool> {
+    if found {
+        Some(true)
+    } else if unknown {
+        None
+    } else {
+        Some(false)
+    }
+}
+
+#[cfg(test)]
+mod exe_verdict_tests {
+    use super::exe_running_verdict;
+
+    #[test]
+    fn an_unreadable_same_name_process_is_not_a_no() {
+        assert_eq!(exe_running_verdict(true, true), Some(true));
+        assert_eq!(exe_running_verdict(false, true), None);
+        assert_eq!(exe_running_verdict(false, false), Some(false));
+    }
+}
+
 /// A running exe cannot be opened for writing on Windows: true = the game is running (also when another launcher started it).
 pub fn exe_in_use(exe: &Path) -> bool {
     #[cfg(windows)]
@@ -325,9 +400,15 @@ pub fn exe_in_use(exe: &Path) -> bool {
         if !exe.is_file() {
             return false;
         }
-        match std::fs::OpenOptions::new().write(true).open(exe) {
-            Ok(_) => false,
-            Err(e) => matches!(e.raw_os_error(), Some(5) | Some(32)),
+        // ask the process list: a share-access probe misses a running exe (the loader keeps no handle) and reports "running" for any
+        // scanner or Explorer that has the file open (RV107 C-m1)
+        match windows_exe_running(exe) {
+            Some(r) => r,
+            // the process list could not be read: the old write probe (32 = sharing violation = running; read-only 5 is not running)
+            None => match std::fs::OpenOptions::new().write(true).open(exe) {
+                Ok(_) => false,
+                Err(e) => matches!(e.raw_os_error(), Some(32)),
+            },
         }
     }
     #[cfg(unix)]
@@ -573,6 +654,26 @@ mod xdg_tests {
             assert!(!exe_in_use(&exe), "a file nobody runs");
             assert!(!exe_in_use(&d.join("missing")));
         }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn exe_in_use_asks_the_process_list_on_windows() {
+        let me = std::env::current_exe().unwrap();
+        assert_eq!(windows_exe_running(&me), Some(true), "the test program itself is a running exe");
+        assert!(exe_in_use(&me));
+        let d = std::env::temp_dir().join(format!("racl_exe_in_use_{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let other = d.join("rac-rs.exe");
+        std::fs::write(&other, b"MZ").unwrap();
+        assert_eq!(windows_exe_running(&other), Some(false), "a file nobody runs");
+        assert!(!exe_in_use(&other));
+        assert!(!exe_in_use(&d.join("missing.exe")));
+        // a scanner holding the file open does not make it "running"
+        let _held = std::fs::File::open(&other).unwrap();
+        assert!(!exe_in_use(&other));
+        drop(_held);
         let _ = std::fs::remove_dir_all(&d);
     }
 

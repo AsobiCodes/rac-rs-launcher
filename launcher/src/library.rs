@@ -314,8 +314,13 @@ impl Library {
         if !is_release_tree(exe_dir) || self.find_folder(exe_dir).is_some() {
             return None;
         }
-        // the game whose exe is built here; an unpacked tree that is not set up yet is R&C 1 (the downloadable game)
-        let game = check_folder(exe_dir).ok().and_then(|f| games::game_by_id(f.game)).or_else(|| games::game_by_id("rac1"))?;
+        // the game whose exe is built here; an unpacked tree that is not set up yet is the game its setup script is for (R&C 2's setup
+        // starts the launcher in its folder before anything is built: b107 RVY3 M1), as App::new and the folder picker do
+        let game = check_folder(exe_dir)
+            .ok()
+            .and_then(|f| games::game_by_id(f.game))
+            .or_else(|| tree_game(exe_dir).and_then(games::game_by_id))
+            .or_else(|| games::game_by_id("rac1"))?;
         Some(self.add(game, exe_dir))
     }
 
@@ -434,6 +439,20 @@ mod tests {
         assert!(lib.auto_add(&inst).is_some());
         assert!(lib.auto_add(&inst).is_none());
         assert_eq!(lib.entries.len(), 1);
+    }
+
+    #[test]
+    fn an_unbuilt_rac2_tree_is_added_as_rac2() {
+        let d = scratch("auto_rc2");
+        std::fs::write(d.join("VERSION"), "0.3.0").unwrap();
+        let script = if cfg!(windows) { "param()
+$Game = 'rac2'
+" } else { "GAME=rac2
+" };
+        std::fs::write(d.join(SETUP_SCRIPT), script).unwrap();
+        let mut lib = Library::load(&d);
+        let e = lib.auto_add(&d).expect("a release tree");
+        assert_eq!(e.game, "rac2");
     }
 
     #[test]

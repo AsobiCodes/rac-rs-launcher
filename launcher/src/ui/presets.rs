@@ -66,6 +66,10 @@ pub const TABLE: &[(&str, [&str; 3])] = &[
     ("fur", ["off", "low", "high"]),
     ("fire", ["off", "low", "high"]),
     ("smoke", ["off", "low", "high"]),
+    // Snow & sand (build 90 G, game 0.6 / RAC-RS 2 0.3): an extra key of the file (pcopts_extra.rs), High = the default = no line.
+    ("snow", ["low", "medium", "high"]),
+    // Surface detail (build 104, game 0.6 / RAC-RS 2 0.3): an extra key too (pcopts_extra.rs), High = the default = no line.
+    ("surfdetail", ["off", "detail", "bump"]),
 ];
 
 /// Culling (the game skips drawing what is out of view) is On in every preset. It has no row on the Settings page and no column in `TABLE`:
@@ -98,6 +102,12 @@ fn default_of(key: &str) -> Option<&'static str> {
 /// `effects_of_matching`), so a pc_options.txt from before the rows keeps its Preset and the game shows no surprise.
 const FOLLOWS_PRESET: [&str; 3] = ["fur", "fire", "smoke"];
 
+/// [b104 RV8-B3] The preset keys that are the engine's live settings, not Graphics row bytes: the game's fur / fire / smoke fallback
+/// (retail/pcext/presets.rs `effects_of_matching`, on `Vals`) does not look at them, so `value_of`'s fallback skips them too. The Preset
+/// selector (`matches` / `detect`) DOES check them, as the game's `detect_now` does (`with_live`): a file with `snow` or `surfdetail`
+/// off the preset's value is Custom.
+const LIVE_KEYS: [&str; 2] = ["snow", "surfdetail"];
+
 /// What the game reads for `key`: the file's value; else, for fur / fire / smoke, the TABLE value of the first of High, Medium, Low whose
 /// other TABLE keys (these three left out) match the file, Off when none does; else the row's default. ONE reading for the Settings
 /// rows (`rows::current_index`) and the Preset selector (`matches`), so both show what the game uses. No game-version gating here: the
@@ -106,10 +116,13 @@ pub fn value_of<'a>(o: &'a Options, key: &str) -> Option<&'a str> {
     if let Some(v) = o.get(key) {
         return Some(v);
     }
+    if let Some(e) = crate::pcopts_extra::extra_key(key) {
+        return Some(crate::pcopts_extra::value(o, e));
+    }
     if FOLLOWS_PRESET.contains(&key) {
         // the game's preset match also needs Culling On; the three keys exist from 0.5.0, which reads Culling as every game from the
         // reset version on does (`culling=off` counts only with the marker)
-        let col = (!culling_off(o, CULLING_RESET_VERSION)).then(|| [2usize, 1, 0].into_iter().find(|&c| TABLE.iter().all(|(k, v)| FOLLOWS_PRESET.contains(k) || value_of(o, k) == Some(v[c])))).flatten();
+        let col = (!culling_off(o, CULLING_RESET_VERSION)).then(|| [2usize, 1, 0].into_iter().find(|&c| TABLE.iter().all(|(k, v)| FOLLOWS_PRESET.contains(k) || LIVE_KEYS.contains(k) || value_of(o, k) == Some(v[c])))).flatten();
         let own = col.and_then(|c| TABLE.iter().find(|(k, _)| *k == key).map(|(_, v)| v[c]));
         return Some(own.unwrap_or("off"));
     }
@@ -138,7 +151,12 @@ pub fn apply(o: &mut Options, version: &str, preset: Preset) {
     let Some(col) = preset.column() else { return };
     for (key, values) in TABLE {
         let Some(v) = effective(version, key, values[col]) else { continue };
-        o.set(key, if default_of(key) == Some(v) { None } else { Some(v) });
+        let line = if default_of(key) == Some(v) { None } else { Some(v) };
+        if crate::pcopts_extra::extra_key(key).is_some() {
+            o.set_extra(key, line);
+        } else {
+            o.set(key, line);
+        }
     }
     if gating::available(version, CULLING) {
         o.set(CULLING, None);
@@ -214,7 +232,9 @@ mod tests {
             let Kind::Choice(list) = row.kind else { panic!("{key} is not a choice row") };
             for v in values {
                 assert!(list.iter().any(|(lv, _)| lv == v), "{key}={v} is not a choice of its row");
-                assert_eq!(crate::pcopts::canon(key, v).as_deref(), Some(*v), "{key}={v} is not written the way the game reads it");
+                if crate::pcopts_extra::extra_key(key).is_none() {
+                    assert_eq!(crate::pcopts::canon(key, v).as_deref(), Some(*v), "{key}={v} is not written the way the game reads it");
+                }
             }
         }
     }
@@ -321,7 +341,7 @@ mod tests {
         // the note
         assert!(version_note("0.2.2").unwrap().contains("0.2.2"));
         assert_eq!(p.get("fog"), None, "fog is unknown to 0.3.0");
-        assert!(version_note("0.5.0").is_none() && version_note("0.4.0").is_some() && version_note("0.3.0").is_some());
+        assert!(version_note("0.6.0").is_none() && version_note("0.5.0").is_some() && version_note("0.4.0").is_some() && version_note("0.3.0").is_some());
     }
 
     #[test]
@@ -353,7 +373,7 @@ mod tests {
     /// A pc_options.txt body of a game before the fur / fire / smoke rows: every table line of one preset except those three keys (the
     /// same file the game's test builds from assets/gfx_presets.txt, furopt.rs `a_file_without_the_key_follows_its_preset`).
     fn v04_file(preset: &str) -> String {
-        let skip = ["fur=", "fire=", "smoke="];
+        let skip = ["fur=", "fire=", "smoke=", "snow=", "surfdetail="];
         let pre = format!("{preset}.");
         table_text().lines().filter_map(|l| l.strip_prefix(&pre)).filter(|l| !skip.iter().any(|s| l.starts_with(s))).map(|l| format!("{l}\n")).collect()
     }
@@ -540,6 +560,32 @@ mod tests {
         assert_eq!(detect(&plain, "0.4.0"), Preset::Custom);
         assert!(!culling_off(&plain, "0.2.2"), "a game that does not know Culling");
         assert!(!culling_off(&Options::parse("culling=on\nculling_off=kept\n"), "0.4.1"));
+    }
+
+    /// [b104 RV8-B3] Snow & sand and Surface detail count in the Preset match on a game that knows them (the game's `with_live`), and a
+    /// preset writes them; an older game ignores them.
+    #[test]
+    fn snow_and_surface_detail_count_in_the_preset_match() {
+        let v = "0.6.0";
+        assert_eq!(detect(&Options::new(), v), Preset::High);
+        for (key, off) in [("snow", "off"), ("surfdetail", "off"), ("surfdetail", "detail")] {
+            let mut o = Options::new();
+            o.set_extra(key, Some(off));
+            assert_eq!(detect(&o, v), Preset::Custom, "{key}={off} with every other row at High");
+            assert_eq!(detect(&o, "0.5.0"), Preset::High, "0.5.0 does not know {key}");
+        }
+        let mut l = Options::new();
+        apply(&mut l, v, Preset::Low);
+        assert_eq!((l.extra("snow"), l.extra("surfdetail")), (Some("low"), Some("off")));
+        assert_eq!(detect(&l, v), Preset::Low);
+        let mut m = Options::new();
+        apply(&mut m, v, Preset::Medium);
+        assert_eq!(m.extra("surfdetail"), Some("detail"));
+        assert_eq!(detect(&m, v), Preset::Medium);
+        m.set_extra("surfdetail", Some("bump"));
+        assert_eq!(detect(&m, v), Preset::Custom);
+        apply(&mut m, v, Preset::High);
+        assert_eq!((m.extra("snow"), m.extra("surfdetail")), (None, None), "High = the defaults = no lines");
     }
 
     #[test]

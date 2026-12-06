@@ -19,16 +19,20 @@ pub enum Fetch {
 }
 
 /// -1 / 0 / 1 like [version]::CompareTo; unreadable parts count as 0. A test suffix ("0.4.0-rc1") sorts just below the same number without it.
+/// Missing parts count as 0 too ("0.6" = "0.6.0"; review RVX1-7), and a BOM in front is ignored.
 pub fn compare_version(a: &str, b: &str) -> std::cmp::Ordering {
     let split = |s: &str| -> (Vec<u64>, bool) {
-        let s = s.trim().trim_start_matches('v');
+        let s = s.trim().trim_start_matches('\u{feff}').trim().trim_start_matches('v');
         let (num, pre) = match s.split_once('-') {
             Some((n, _)) => (n, true),
             None => (s, false),
         };
         (num.split('.').map(|x| x.parse().unwrap_or(0)).collect(), pre)
     };
-    let ((na, pa), (nb, pb)) = (split(a), split(b));
+    let ((mut na, pa), (mut nb, pb)) = (split(a), split(b));
+    let n = na.len().max(nb.len());
+    na.resize(n, 0);
+    nb.resize(n, 0);
     na.cmp(&nb).then_with(|| pb.cmp(&pa))
 }
 
@@ -48,14 +52,19 @@ pub fn local_base(base: &str) -> Option<PathBuf> {
     }
 }
 
-/// Text of VERSION / CHANGELOG.md of `repo` (or of the test `base`).
+/// Text of VERSION / CHANGELOG.md of `repo` (or of the test `base`), without a BOM in front (a VERSION saved by an editor that writes one
+/// would otherwise fail `is_version` and read as "could not check"; review RVX1-7).
 pub fn fetch_remote(base: Option<&str>, repo: (&str, &str), name: &str, timeout: Duration) -> Result<String, Fetch> {
     let default = raw_base(repo);
     let base = base.unwrap_or(&default);
+    let unbom = |t: String| match t.strip_prefix('\u{feff}') {
+        Some(r) => r.to_string(),
+        None => t,
+    };
     if let Some(dir) = local_base(base) {
-        return std::fs::read_to_string(dir.join(name)).map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { Fetch::Missing } else { Fetch::Failed });
+        return std::fs::read_to_string(dir.join(name)).map(unbom).map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { Fetch::Missing } else { Fetch::Failed });
     }
-    http_get(&format!("{}/{}", base.trim_end_matches('/'), name), timeout)
+    http_get(&format!("{}/{}", base.trim_end_matches('/'), name), timeout).map(unbom)
 }
 
 /// R&C 1's feed; None on any failure, never panics.
@@ -181,6 +190,22 @@ mod tests {
         assert_eq!(compare_version("0.3.10", "0.3.9"), Ordering::Greater);
         assert_eq!(compare_version("0.3.1", "0.3.1"), Ordering::Equal);
         assert_eq!(compare_version("0.2.9", "0.3.0"), Ordering::Less);
+        // review RVX1-7: missing parts are 0, a BOM is ignored
+        assert_eq!(compare_version("0.6", "0.6.0"), Ordering::Equal);
+        assert_eq!(compare_version("0.6.1", "0.6"), Ordering::Greater);
+        assert_eq!(compare_version("\u{feff}0.1.10\r\n", "0.1.9"), Ordering::Greater);
+        assert_eq!(compare_version("0.6-rc1", "0.6.0"), Ordering::Less);
+    }
+
+    #[test]
+    fn a_bom_in_front_of_a_remote_version_is_dropped() {
+        let d = std::env::temp_dir().join(format!("racl_upd_bom_{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("VERSION"), "\u{feff}0.6.0\r\n").unwrap();
+        let v = fetch_remote(Some(&d.to_string_lossy()), crate::releases::GAME_REPO, "VERSION", Duration::from_secs(5)).unwrap();
+        assert_eq!(v.trim(), "0.6.0");
+        assert!(is_version(v.trim()));
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

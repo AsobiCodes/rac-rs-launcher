@@ -784,3 +784,26 @@ fn the_old_sidecar_stays_with_its_file_and_a_stale_one_is_dropped() {
     assert!(with_suffix(&lib, ".json.prev").is_file(), "the replaced file's own sidecar is kept with it");
     let _ = std::fs::remove_dir_all(&d);
 }
+
+#[test]
+fn a_failed_swap_keeps_the_older_rollback_copy() {
+    // review RVY3 n1: the old `.prev` is deleted only after the new file is in place
+    let d = scratch("put_in_keeps_prev");
+    let lib = d.join("omniloader.dll");
+    std::fs::write(&lib, b"current").unwrap();
+    std::fs::write(with_suffix(&lib, ".prev"), b"older").unwrap();
+    std::fs::write(with_suffix(&lib, ".json.prev"), b"older side").unwrap();
+    let missing = d.join("omniloader.dll.new");
+    assert!(put_in(&missing, &lib, Some("{}")).is_err());
+    assert_eq!(std::fs::read(&lib).unwrap(), b"current");
+    assert_eq!(std::fs::read(with_suffix(&lib, ".prev")).unwrap(), b"older");
+    assert_eq!(std::fs::read(with_suffix(&lib, ".json.prev")).unwrap(), b"older side");
+    assert!(!with_suffix(&lib, ".prev.old").exists());
+    // and a good swap replaces it
+    std::fs::write(&missing, b"newer").unwrap();
+    put_in(&missing, &lib, None).unwrap();
+    assert_eq!(std::fs::read(&lib).unwrap(), b"newer");
+    assert_eq!(std::fs::read(with_suffix(&lib, ".prev")).unwrap(), b"current");
+    assert!(!with_suffix(&lib, ".prev.old").exists());
+    let _ = std::fs::remove_dir_all(&d);
+}

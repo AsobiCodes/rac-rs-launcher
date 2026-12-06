@@ -71,9 +71,11 @@ fn log_box(ui: &mut Ui, text: &str, height: f32, stick: bool) {
 }
 
 impl App {
-    /// A snapshot of the worker for drawing (the Progress is cloned: it is small except for the log, which is only copied while the details are open).
+    /// A snapshot of the worker for drawing (the Progress is copied without its log, which can hold 60,000 lines; the last 400 lines are
+    /// taken only while the details are open).
     fn run_snapshot(&self) -> Option<(Progress, std::time::Instant)> {
-        self.engine.as_ref().map(|e| (e.progress.clone(), e.started)).or_else(|| self.demo_run.clone())
+        let keep = if self.show_details { 400 } else { 0 };
+        self.engine.as_ref().map(|e| (e.progress.snapshot(keep), e.started)).or_else(|| self.demo_run.clone())
     }
 
     pub fn show_run(&mut self, ui: &mut Ui) {

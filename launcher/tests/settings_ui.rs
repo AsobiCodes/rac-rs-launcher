@@ -39,7 +39,7 @@ fn harness(root: &PathBuf, tab: Tab) -> Harness<'static, LauncherApp> {
     app.sel = Sel::Game("rac1");
     app.tab = tab;
     Harness::builder()
-        .with_size(vec2(1100.0, 8000.0)) // the whole Settings page must fit: a click below the window does nothing (v0.5 has every in-game row)
+        .with_size(vec2(1100.0, 12000.0)) // the whole Settings page must fit: a click below the window does nothing (v0.5 has every in-game row; b88 snow / sand rows pushed it past 8000)
         .with_context_setup(|ctx| theme::apply(ctx))
         .build_ui_state(|ui, la: &mut LauncherApp| la.draw(ui), LauncherApp::new(app))
 }

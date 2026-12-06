@@ -47,7 +47,9 @@ pub struct Net {
     pub notes_open: bool,
     /// The running download is for an older version: pin the new entry when it lands.
     pub pin_after: bool,
-    /// The releases of the game repo for the version picker (loaded when the "New install" form opens).
+    /// The releases of the game repo for the version picker (loaded when the "New install" form opens). One slot per game of the form:
+    /// `set_new_game` puts in a new slot, so a list thread still running for the previous game writes into the old one, which nobody
+    /// reads (review RVX1-3: it used to overwrite the new game's list).
     pub versions: Arc<Mutex<VersionList>>,
     /// "Show test versions" tick of the picker.
     pub show_test: bool,
@@ -117,9 +119,7 @@ impl App {
         }
         self.net.new_game = g.id;
         self.net.pick = None;
-        if let Ok(mut v) = self.net.versions.lock() {
-            *v = VersionList::Idle;
-        }
+        self.net.versions = Arc::new(Mutex::new(VersionList::Idle));
     }
 
     /// Starts the download of the latest game release into `dest` (a missing or empty folder). The caller checked the space.
@@ -545,6 +545,33 @@ mod tests {
         wait(&mut a1, |a| !a.downloading());
         assert!(a1.net.dl_error.is_some() && a1.library.find_folder(&home1.join("g")).is_none(), "{:?}", a1.net.dl_error);
         for d in [rel, home, rel1, home1] {
+            let _ = std::fs::remove_dir_all(&d);
+        }
+    }
+
+    /// Review RVX1-3: a list that ends after the form switched to another game never lands in the new game's picker.
+    #[test]
+    fn a_late_version_list_of_the_previous_game_is_dropped() {
+        let (rel, home) = (scratch("latelist"), scratch("latehome"));
+        releases::write_test_release(&rel, "v9.9.9", "", &[("rac-rs-9.9.9.zip", &game_zip("rac-rs", "9.9.9", "# s"))], &good);
+        let mut app = App::new(home.join("data"), None);
+        app.net.game_src = ReleaseSource::Folder(rel.clone());
+        app.load_versions(true);
+        // the R&C 1 list thread's slot, as it holds it while the player switches to R&C 2
+        let r1_slot = app.net.versions.clone();
+        app.set_new_game("rac2");
+        let r1_list = ReleaseSource::Folder(rel.clone()).list().unwrap();
+        *r1_slot.lock().unwrap() = VersionList::Ready(r1_list);
+        assert_eq!(app.version_list(), VersionList::Idle, "the R&C 1 list is not the R&C 2 list");
+        app.load_versions(false);
+        wait(&mut app, |a| !matches!(a.version_list(), VersionList::Loading));
+        assert!(app.installable_versions().is_empty(), "rac-rs-9.9.9.zip is no R&C 2 version");
+        // back to R&C 1: its own list again
+        app.set_new_game("rac1");
+        app.load_versions(false);
+        wait(&mut app, |a| !matches!(a.version_list(), VersionList::Loading));
+        assert_eq!(app.installable_versions().iter().map(|i| i.version.clone()).collect::<Vec<_>>(), vec!["9.9.9"]);
+        for d in [rel, home] {
             let _ = std::fs::remove_dir_all(&d);
         }
     }

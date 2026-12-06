@@ -67,14 +67,17 @@ impl Release {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ReleaseError {
-    /// No network, DNS or TLS failure, timeout.
-    Offline,
+    /// No network, DNS or TLS failure, timeout. Holds the transport's own words (TLS / proxy / antivirus; empty = none), shown under the
+    /// plain sentence so a player whose browser works has something to report (review RVX1-4).
+    Offline(String),
     /// 404: the repo or the release does not exist (yet).
     NotFound,
     RateLimited,
     Http(u16),
     /// The answer was not what we expect.
     Bad(String),
+    /// A full sentence shown as it is (a damaged download, a version that cannot be installed here; review RVX1-5).
+    Msg(String),
     NoDigest,
     DigestMismatch,
     /// The body is bigger than the release says (or than the caller allows).
@@ -87,11 +90,18 @@ pub enum ReleaseError {
 impl ReleaseError {
     pub fn text(&self) -> String {
         match self {
-            ReleaseError::Offline => "Could not reach GitHub. Check your internet connection and try again.".into(),
+            ReleaseError::Offline(c) if c.trim().is_empty() => "Could not reach GitHub. Check your internet connection and try again.".into(),
+            ReleaseError::Offline(c) => format!(
+                "Could not reach GitHub. Check your internet connection and try again.
+What went wrong: {}
+If your browser opens GitHub, a firewall, antivirus or proxy may be blocking the launcher.",
+                c.trim()
+            ),
             ReleaseError::NotFound => "There is no release to download there yet.".into(),
             ReleaseError::RateLimited => "GitHub says too many requests came from your network. Wait a few minutes and try again.".into(),
             ReleaseError::Http(c) => format!("GitHub answered with error {c}. Try again later."),
             ReleaseError::Bad(m) => format!("The release information could not be read ({m})."),
+            ReleaseError::Msg(m) => m.clone(),
             ReleaseError::NoDigest => "The download has no checksum, so it was not used. Nothing was changed.".into(),
             ReleaseError::DigestMismatch => "The downloaded file did not match its checksum (damaged or changed), so it was thrown away. Try again.".into(),
             ReleaseError::TooLarge => "The download is larger than the release says, so it was stopped and not used. Nothing was changed.".into(),
@@ -106,6 +116,12 @@ impl std::fmt::Display for ReleaseError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.text())
     }
+}
+
+/// `Offline` with the transport's words (one line, at most 300 characters).
+pub fn offline(e: &dyn std::fmt::Display) -> ReleaseError {
+    let t: String = e.to_string().split_whitespace().collect::<Vec<_>>().join(" ");
+    ReleaseError::Offline(t.chars().take(300).collect())
 }
 
 /// Maps a write error to the plain case "disk full" where the OS says so (Windows 112 / 39, Linux 28).
@@ -146,7 +162,7 @@ impl ReleaseSource {
             ReleaseSource::GitHub { owner, repo } => {
                 let url = format!("{API_BASE}/{owner}/{repo}/releases/latest");
                 let mut resp = http_get(&url, Some("application/vnd.github+json"))?;
-                resp.body_mut().read_to_string().map_err(|_| ReleaseError::Offline)?
+                resp.body_mut().read_to_string().map_err(|e| offline(&e))?
             }
         };
         parse_release(&text)
@@ -165,7 +181,7 @@ impl ReleaseSource {
                 for page in 1..=3 {
                     let url = format!("{API_BASE}/{owner}/{repo}/releases?per_page=100&page={page}");
                     let mut resp = http_get(&url, Some("application/vnd.github+json"))?;
-                    let text = resp.body_mut().read_to_string().map_err(|_| ReleaseError::Offline)?;
+                    let text = resp.body_mut().read_to_string().map_err(|e| offline(&e))?;
                     let part = parse_release_list(&text)?;
                     let n = part.len();
                     all.extend(part);
@@ -255,7 +271,7 @@ fn http_get(url: &str, accept: Option<&str>) -> Result<ureq::http::Response<ureq
     if let Some(a) = accept {
         req = req.header("Accept", a);
     }
-    let resp = req.call().map_err(|_| ReleaseError::Offline)?;
+    let resp = req.call().map_err(|e| offline(&e))?;
     let code = resp.status().as_u16();
     match code {
         200..=299 => Ok(resp),
@@ -349,7 +365,7 @@ fn download_part(src: &ReleaseSource, asset: &Asset, part: &Path, want: &str, t:
             Ok(0) => break,
             Ok(n) => n,
             Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
-            Err(e) => return Err(if matches!(src, ReleaseSource::GitHub { .. }) { ReleaseError::Offline } else { io_error(&e) }),
+            Err(e) => return Err(if matches!(src, ReleaseSource::GitHub { .. }) { offline(&e) } else { io_error(&e) }),
         };
         h.update(&buf[..n]);
         out.write_all(&buf[..n]).map_err(|e| io_error(&e))?;
@@ -426,6 +442,28 @@ mod tests {
         assert!(r.asset("old.zip").unwrap().digest.is_none());
         assert!(matches!(parse_release("{}"), Err(ReleaseError::Bad(_))));
         assert!(matches!(parse_release("not json"), Err(ReleaseError::Bad(_))));
+    }
+
+    /// Review RVX1-4: a transport failure keeps its cause under the plain sentence; review RVX1-5: `Msg` is shown as it is.
+    #[test]
+    fn error_texts_keep_the_cause() {
+        let plain = ReleaseError::Offline(String::new()).text();
+        assert_eq!(plain, "Could not reach GitHub. Check your internet connection and try again.");
+        let e = offline(&"tls: invalid peer certificate:
+  UnknownIssuer");
+        let t = e.text();
+        assert!(t.starts_with("Could not reach GitHub. Check your internet connection and try again.
+What went wrong: tls: invalid peer certificate: UnknownIssuer
+"), "{t}");
+        assert!(t.contains("antivirus or proxy"), "{t}");
+        assert!(matches!(offline(&"x".repeat(1000)), ReleaseError::Offline(ref c) if c.len() == 300));
+        // a real failed connection (nothing listens on port 1) carries ureq's words
+        match http_get("http://127.0.0.1:1/x", Some("application/json")) {
+            Err(ReleaseError::Offline(c)) => assert!(!c.is_empty()),
+            other => panic!("{:?}", other.map(|r| r.status())),
+        }
+        let m = ReleaseError::Msg("The downloaded zip is damaged (x). Click Try again to download it again.".into());
+        assert_eq!(m.text(), "The downloaded zip is damaged (x). Click Try again to download it again.");
     }
 
     #[test]

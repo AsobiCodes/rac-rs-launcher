@@ -2,6 +2,8 @@
 
 ## v0.1.11
 
+Changes since v0.1.10
+
 - Switch between English and Japanese with the flags above the game list. The launcher remembers the selection. It includes Noto Sans JP for Japanese text.
 - Install Japanese releases of both games. Changing the launcher language leaves the update source of an existing installation intact.
 - Recognize Japanese discs for R&C 1 v0.7.0 and R&C 2 v0.4.0 and newer. Earlier releases show only the discs they support.

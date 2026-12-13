@@ -6,6 +6,24 @@ A small desktop app (Rust, egui) that installs, updates, configures and starts t
 The game itself (download, changelog, bug reports): https://github.com/AsobiCodes/rac-rs
 Project site: https://asobicodes.dev
 
+## Low FPS or slow motion after v0.7 or v0.4?
+
+If R&C 1 v0.7.0 or R&C 2 v0.4.0 runs normally, choose **Dismiss** on the Play tab and use **Play** as usual. Leave compatibility mode off.
+
+1. If the slowdown started after updating, choose **Try once** on the Play tab. Compare the same area and save with a normal launch.
+2. If the test helps, close the game and choose **Enable mode**. Press **Play** to launch with that choice. **Turn off** restores normal launches.
+3. If you dismissed the notice, you can still change **Settings → Compatibility mode**. The launcher remembers the choice for all profiles of this game version. Other games and later versions keep their normal behavior.
+
+This optional test sets `SKINFF_AVX2=0` for the game process the launcher starts. It requires no reinstall or rebuild. Direct launches through Play.cmd, play.sh or the game executable are unchanged. The cause of the slowdown is still under investigation.
+
+### v0.7、v0.4更新後のFPS低下やスローモーション
+
+初代 v0.7.0 または『2』v0.4.0 の動作に問題がない場合は、互換モードをオフのままにしてください。案内の「閉じる」を押し、いつもどおり「プレイ」で起動できます。
+
+更新後に動作が遅くなった場合は「今回だけ試す」を押し、同じセーブデータ、同じ場所で比較してください。改善した場合のみ、ゲームを終了して「有効にする」を押し、次回から「プレイ」で起動してください。「無効にする」で通常の起動に戻せます。案内を閉じた後も「設定」の「互換モード」で変更できます。
+
+この設定は対象バージョンの全プロファイルに適用されます。ランチャーから起動したゲームにだけ `SKINFF_AVX2=0` を指定します。再インストールや再ビルドは不要です。原因は調査中です。
+
 ## Language / 言語
 
 Choose **English** or **日本語** at the top left. The launcher remembers the choice. For a new installation, Japanese selects the Japanese release of [RAC-RS](https://github.com/AsobiCodes/rac-rs-jp) or [RAC-RS 2](https://github.com/AsobiCodes/rac-rs2-jp). Existing installations continue to receive updates from their original repository. The game's own language and your disc region are separate.

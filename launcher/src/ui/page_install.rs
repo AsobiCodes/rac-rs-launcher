@@ -246,13 +246,19 @@ impl App {
         let note = self.done_note.clone();
         let mut play = false;
         let mut back = false;
-        narrow(ui, |ui| {
-            ui.add_space(20.0);
+        // Leave room for the optional test on small screens without hiding Play below the fold.
+        let compact = self.has_compatibility_prompt() && (ui.available_height() < 540.0 || !note.is_empty());
+        ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| narrow(ui, |ui| {
             ui.vertical_centered(|ui| {
-                big_check(ui, theme::GREEN);
-                ui.add_space(6.0);
+                if !compact {
+                    ui.add_space(20.0);
+                    big_check(ui, theme::GREEN);
+                    ui.add_space(6.0);
+                }
                 ui.label(theme::bold(title, 28.0));
-                ui.label(super::lang::rich("Everything is set up. Click Play to start the game.").size(15.0));
+                if !compact {
+                    ui.label(super::lang::rich("Everything is set up. Click Play to start the game.").size(15.0));
+                }
                 ui.add_space(10.0);
                 play = theme::primary_button(ui, "Play", Vec2::new(300.0, 76.0), !self.game_running());
                 if !note.is_empty() {
@@ -262,7 +268,8 @@ impl App {
                 ui.add_space(6.0);
                 back = theme::button(ui, "Settings and mods");
             });
-        });
+            self.compatibility_notice(ui);
+        }));
         if play {
             let ctx = ui.ctx().clone();
             self.view = View::Home;

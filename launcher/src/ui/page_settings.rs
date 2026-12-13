@@ -44,6 +44,7 @@ impl App {
     pub fn show_settings(&mut self, ui: &mut Ui) {
         ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             ui.label(theme::bold("Settings", 22.0));
+            self.compatibility_setting(ui);
             ui.label(theme::muted(if self.is_rac2() {
                 "The options of the game's own Options menu, plus a few extra settings that only the launcher has. Resolution, the Graphics Preset and the key bindings are set in the game. Your choice is saved at once in the profile and used the next time the game starts."
             } else {

@@ -1,5 +1,17 @@
 //! Launcher display strings. Numeric placeholders index the captured values in order.
 pub const LABELS: &[(&str, &str)] = &[
+    ("Low FPS or slow motion after v0.7?", "v0.7更新後のFPS低下やスローモーション"),
+    ("Low FPS or slow motion after v0.4?", "v0.4更新後のFPS低下やスローモーション"),
+    ("If the game runs normally, use Play and leave this off.", "問題なく動く場合はオフのまま「プレイ」を押してください。"),
+    ("“Try once” starts the game without AVX2 skinning. Enable compatibility mode only if it helps.", "「今回だけ試す」でAVX2スキニングを無効にして起動します。改善した場合のみ互換モードを有効にしてください。"),
+    ("Try once", "今回だけ試す"),
+    ("Enable mode", "有効にする"),
+    ("Dismiss", "閉じる"),
+    ("Compatibility mode on", "互換モード有効"),
+    ("Turn off", "無効にする"),
+    ("Compatibility mode", "互換モード"),
+    ("Leave this off if the game runs normally. When enabled, the launcher turns off AVX2 skinning for all profiles of this version.", "問題なく動く場合はオフのままにしてください。有効にすると、このランチャーから起動する場合に限り、このバージョンの全プロファイルでAVX2スキニングが無効になります。"),
+    ("Could not save compatibility mode. Check that launcher.cfg is writable.", "互換モードの設定を保存できませんでした。launcher.cfg に書き込めるか確認してください。"),
     ("PAL / Europe v1.00", "欧州版 v1.00"),
     ("USA v1.00", "北米版 v1.00"),
     ("USA v2.00", "北米版 v2.00"),

@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.12
+
+Changes since v0.1.11
+
+- Low FPS or slow motion after v0.7 in R&C 1 or v0.4 in R&C 2? On the Play tab, choose **Try once** to start without AVX2 skinning. If the game runs normally, use **Play** and leave compatibility mode off.
+- If the test helps, choose **Enable mode** for future launches of that game version. Use **Turn off** on the Play tab or change **Compatibility mode** in Settings at any time while the game is closed.
+- The notice appears only for R&C 1 v0.7.0 and R&C 2 v0.4.0. **Dismiss** hides it. The setting remains available in English and Japanese on Windows and Linux.
+
 ## v0.1.11
 
 Changes since v0.1.10

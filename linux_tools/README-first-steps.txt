@@ -17,6 +17,10 @@ You have already unpacked this folder. Now:
    settings does it later). It puts a copy of the launcher in ~/.local/share/rac-rs-launcher, so you can delete this
    folder afterwards. Without it, keep this folder and start rac-rs-launcher from it.
 
+Low FPS or slow motion after v0.7 in R&C 1 or v0.4 in R&C 2?
+If the game runs normally, leave compatibility mode off and use Play. Otherwise, choose Try once to
+launch without AVX2 skinning. Only choose Enable mode if the test helps. Turn it off again in Settings.
+
 If double-clicking does nothing, or the file manager says it cannot open the file
 -----------------------------------------------------------------------------
 - Ubuntu, Fedora, GNOME Files: right-click rac-rs-launcher > Properties > Permissions >
@@ -55,6 +59,10 @@ Launcher page: https://github.com/AsobiCodes/rac-rs-launcher
    初回は約15～30分かかります。電源を接続し、スリープさせないでください。
 3. 「準備完了」と表示されたら「プレイ」を押します。「アプリ一覧にランチャーを追加」を有効にした場合、
    次回からアプリ一覧の「Ratchet & Clank (rac-rs)」で起動できます。無効にした場合はこのフォルダーを残してください。
+
+初代 v0.7 または『2』v0.4 更新後にFPSが低下したり、動作がスローモーションになったりした場合のみ
+「今回だけ試す」でAVX2スキニングを無効にして起動してください。改善した場合は「有効にする」を
+押してください。「設定」から無効にできます。問題なく動く場合はオフのまま「プレイ」を押してください。
 
 起動しない場合はファイルのプロパティで実行権限を確認してください。このフォルダーで端末を開き、
 次のコマンドを順番に実行することもできます。

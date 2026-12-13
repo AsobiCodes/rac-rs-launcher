@@ -1,9 +1,39 @@
 //! `launcher.cfg` in the install root: window size, last page, the "minimize while playing" setting. Plain `key=value` lines.
 use std::path::{Path, PathBuf};
 
+/// One-launch tests are deliberately absent from the saved preferences.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SkinningChoice {
+    #[default]
+    Ask,
+    Dismissed,
+    Enabled,
+}
+
+impl SkinningChoice {
+    fn parse(value: &str) -> Self {
+        match value {
+            "on" => Self::Enabled,
+            "dismissed" => Self::Dismissed,
+            _ => Self::Ask,
+        }
+    }
+
+    fn write(self, text: &mut String, key: &str) {
+        let value = match self {
+            Self::Ask => return,
+            Self::Dismissed => "dismissed",
+            Self::Enabled => "on",
+        };
+        text.push_str(&format!("{key}={value}\n"));
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct LauncherCfg {
     pub japanese: bool,
+    pub rac1_070_skinning: SkinningChoice,
+    pub rac2_040_skinning: SkinningChoice,
     pub width: f32,
     pub height: f32,
     /// Id of the last game page ("rac1").
@@ -23,7 +53,13 @@ pub struct LauncherCfg {
 
 impl Default for LauncherCfg {
     fn default() -> Self {
-        LauncherCfg { japanese: false, width: 1000.0, height: 640.0, game: "rac1".into(), install: String::new(), tab: "play".into(), minimize_while_playing: false, last_iso_dir: String::new(), backup_before_update: true, use_system_toolchain: false }
+        LauncherCfg {
+            japanese: false,
+            rac1_070_skinning: SkinningChoice::Ask,
+            rac2_040_skinning: SkinningChoice::Ask,
+            width: 1000.0, height: 640.0, game: "rac1".into(), install: String::new(), tab: "play".into(),
+            minimize_while_playing: false, last_iso_dir: String::new(), backup_before_update: true, use_system_toolchain: false,
+        }
     }
 }
 
@@ -39,6 +75,8 @@ impl LauncherCfg {
             let v = v.trim();
             match k.trim() {
                 "language" => c.japanese = v == "ja",
+                "rac1_070_skinning" => c.rac1_070_skinning = SkinningChoice::parse(v),
+                "rac2_040_skinning" => c.rac2_040_skinning = SkinningChoice::parse(v),
                 "width" => c.width = v.parse().ok().filter(|w: &f32| (600.0..=8000.0).contains(w)).unwrap_or(c.width),
                 "height" => c.height = v.parse().ok().filter(|h: &f32| (400.0..=6000.0).contains(h)).unwrap_or(c.height),
                 "game" if !v.is_empty() => c.game = v.to_string(),
@@ -68,6 +106,8 @@ impl LauncherCfg {
         );
         // only when on: a Windows launcher.cfg stays byte-identical to the old launcher's
         if self.japanese { t.push_str("language=ja\n"); }
+        self.rac1_070_skinning.write(&mut t, "rac1_070_skinning");
+        self.rac2_040_skinning.write(&mut t, "rac2_040_skinning");
         if self.use_system_toolchain {
             t.push_str("use_system_toolchain=on\n");
         }
@@ -79,7 +119,11 @@ impl LauncherCfg {
     }
 
     pub fn store(&self, root: &Path) {
-        let _ = std::fs::write(path(root), self.to_text());
+        let _ = self.try_store(root);
+    }
+
+    pub(crate) fn try_store(&self, root: &Path) -> std::io::Result<()> {
+        std::fs::write(path(root), self.to_text())
     }
 }
 
@@ -91,6 +135,8 @@ mod tests {
     fn round_trip_and_defaults() {
         let c = LauncherCfg {
             japanese: true,
+            rac1_070_skinning: SkinningChoice::Enabled,
+            rac2_040_skinning: SkinningChoice::Dismissed,
             width: 1111.0,
             height: 700.0,
             game: "rac2".into(),
@@ -103,6 +149,18 @@ mod tests {
         };
         assert_eq!(LauncherCfg::parse(&c.to_text()), c);
         assert_eq!(LauncherCfg::parse(""), LauncherCfg::default());
+    }
+
+    #[test]
+    fn compatibility_is_opt_in_for_each_game_version() {
+        let old = LauncherCfg::parse("language=ja\n");
+        assert!(!old.to_text().contains("skinning"));
+        let bad = LauncherCfg::parse("rac1_070_skinning=yes\nrac2_040_skinning=0\n");
+        assert_eq!(bad, LauncherCfg::default());
+        let one = LauncherCfg::parse("rac2_040_skinning=on\n");
+        assert_eq!(one.rac1_070_skinning, SkinningChoice::Ask);
+        assert_eq!(one.rac2_040_skinning, SkinningChoice::Enabled);
+        assert_eq!(LauncherCfg::parse(&one.to_text()), one);
     }
 
     #[test]

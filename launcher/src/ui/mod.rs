@@ -1,5 +1,6 @@
 //! The egui user interface of the launcher.
 pub mod app;
+mod compatibility;
 pub mod lang;
 pub mod cover;
 pub mod ach_icons;

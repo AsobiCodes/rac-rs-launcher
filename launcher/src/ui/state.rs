@@ -732,6 +732,13 @@ impl App {
 
     /// Play: the selected profile's settings and mods list are written for the game, then the game starts.
     pub fn play(&mut self, ctx: &egui::Context) {
+        self.launch(ctx, super::compatibility::Launch::Play);
+    }
+
+    pub(super) fn launch(&mut self, ctx: &egui::Context, request: super::compatibility::Launch) {
+        if self.game_running() {
+            return;
+        }
         self.play_error = None;
         if self.mod_updates.job.is_some() {
             self.play_error = Some("A mod update is still being installed. Wait a moment, then press Play again.".to_string());
@@ -750,6 +757,9 @@ impl App {
             self.play_error = Some(m);
             return;
         }
+        // A separate updater may have replaced the game since the launcher opened.
+        self.refresh_info();
+        let skinning = self.launch_skinning(request);
         if !self.profile_id.is_empty() {
             if let Err(m) = self.profiles.swap_in(g, &self.profile_id) {
                 self.play_error = Some(m);
@@ -757,7 +767,7 @@ impl App {
             }
             self.profile_list = self.profiles.list();
         }
-        match play::start(&self.root, g) {
+        match play::start_with_skinning(&self.root, g, skinning) {
             Ok(c) => {
                 self.game_child = Some(c);
                 if self.cfg.minimize_while_playing {

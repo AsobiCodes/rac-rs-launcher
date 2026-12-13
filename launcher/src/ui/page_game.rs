@@ -97,6 +97,7 @@ impl App {
                 }
                 this.iso_missing_note(ui);
                 this.play_footer(ui);
+                this.compatibility_notice(ui);
                 this.play_summary(ui);
                 this.saves_row(ui);
             });

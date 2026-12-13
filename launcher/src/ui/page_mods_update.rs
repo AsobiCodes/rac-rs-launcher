@@ -190,8 +190,10 @@ impl App {
 
     /// Is the first script mod in `FEATURED` form the launcher can offer (the game knows script mods)?
     fn mods_featured_wanted(&self) -> bool {
-        // the featured mods (Arsenal Mastery) are R&C1 mods
-        self.info.installed && !self.is_rac2() && gating::available(&self.info.local_version, gating::SCRIPT_MODS)
+        // Unified Mastery ships with the game. Never offer the legacy download beside it.
+        self.info.installed && !self.is_rac2() && self.mods_featured_missing("arsenal-mastery-2016")
+            && crate::update::compare_version(&self.info.local_version, crate::games::RAC1_JP_SINCE).is_lt()
+            && gating::available(&self.info.local_version, gating::SCRIPT_MODS)
     }
 
     fn mods_featured_missing(&self, id: &str) -> bool {
@@ -249,6 +251,7 @@ impl App {
         if let Some(why) = self.mods_update_blocked() {
             return Err(why.to_string());
         }
+        if !self.mods_featured_wanted() { return Err("Unknown mod.".into()); }
         let f = FEATURED.iter().find(|f| f.id == id).ok_or("Unknown mod.")?;
         let src = UpdateSource::parse(f.repo).ok_or("Unknown repo.")?;
         if !self.mods_featured_missing(id) {
@@ -315,7 +318,7 @@ impl App {
                 theme::progress_busy(ui, 8.0, theme::BLUE);
             }
             let size = if phase == "Downloading" && total > 0 { format!("  -  {} of {}", crate::library::size_text(done), crate::library::size_text(total)) } else { String::new() };
-            ui.label(theme::muted(format!("{phase}{size}  -  from github.com/{}", offer.source.slug())));
+            ui.label(theme::muted(format!("{}{}  -  from github.com/{}", super::lang::tr(phase), super::lang::tr(size), offer.source.slug())));
             if cancelling {
                 ui.label(theme::muted("Cancelling and cleaning up..."));
             } else {

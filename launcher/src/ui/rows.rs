@@ -255,6 +255,10 @@ pub const ROWS: &[Row] = &[
     // "Craters" (game Game page) sets `cratercoll`; the fine knobs below are set only here.
     Row { key: "snow", label: "Snow & sand", help: "Footprints, deep knee-high snow, melting and craters in snow and sand. Off is the original ground. Needs game version 0.6 (R&C 2: RAC-RS 2 version 0.3).", kind: Kind::Choice(LEVELS), default: "high", group: Group::Graphics },
     // build 104: Surface detail (R&C 1 v0.6, R&C 2 v0.3; engine detail_option.rs); the game's Graphics row sets it too
+    // build 126: Weapon effects (R&C 2 v0.4, R&C 1 v0.7; engine wfx_option.rs); the game's Graphics row sets it too (R&C 1 shows it greyed until it has looks)
+    Row { key: "achpopup", label: "Achievement pop-ups", help: "Off hides the pop-up that appears when you unlock an achievement. Unlocks are still recorded and listed on the Achievements page. Needs game version 0.7 (R&C 2: RAC-RS 2 version 0.4).", kind: Kind::Choice(ON_OFF), default: "on", group: Group::Gameplay },
+    Row { key: "weaponfx", label: "Weapon effects", help: "New looks for weapon shots, flames and impacts. Original is the game's own look. Needs RAC-RS 2 version 0.4 / RAC-RS 1 version 0.7.", kind: Kind::Choice(&[("original", "Original"), ("enhanced", "Enhanced")]), default: "enhanced", group: Group::Enhanced },
+    Row { key: "lavalook", label: "Lava", help: "New look for lava: glow, flowing surface and heat. Original is the game's own look. Needs RAC-RS 2 version 0.4 / RAC-RS 1 version 0.7.", kind: Kind::Choice(&[("original", "Original"), ("enhanced", "Enhanced")]), default: "enhanced", group: Group::Enhanced },
     Row { key: "surfdetail", label: "Surface detail", help: "Fine grain and relief on walls and floors. Detail adds the grain only; Detail + Bump adds the relief too. Off is the original look. Needs game version 0.6 (R&C 2: RAC-RS 2 version 0.3).", kind: Kind::Choice(&[("off", "Off"), ("detail", "Detail"), ("bump", "Detail + Bump")]), default: "bump", group: Group::Graphics },
     Row { key: "snowdepth", label: "Snow depth", help: "How deep the snow layer is on the snow planets. 0 leaves footprints only, no raised snow. Needs Snow & sand on.", kind: Kind::Choice(&[("0", "Prints only"), ("10", "10 cm"), ("20", "20 cm"), ("30", "30 cm"), ("40", "40 cm"), ("50", "50 cm"), ("60", "60 cm")]), default: "30", group: Group::Graphics },
     Row { key: "snowrefill", label: "Snow refill time", help: "How long a trench or footprint in snow takes to fill up again.", kind: Kind::Choice(&[("20", "20 s"), ("45", "45 s"), ("90", "90 s"), ("180", "3 min"), ("300", "5 min"), ("600", "10 min")]), default: "90", group: Group::Graphics },
@@ -499,7 +503,7 @@ mod tests {
             "camera", "camspeed", "mousespeed", "strafe", "lockon", "lockon_strength", "refill", "menustyle", "displaymode", "aspect", "rscale", "fps", "smoothing", "hud", "hudpos", "hudscale", "particles",
             "metal", "metal_reflect", "fire", "smoke", "fur", "furstyle", "supporters", "wrenchthrow", "qspause", "autogadget", "lighting", "ao", "shadows", "gi", "sunrays", "draw", "culling", "vegetation",
             "water", "waves", "underwater", "fog", "clouds", "renderer", "stickdz", "wheel", "glyphs", "intro", "skipcut", "upscaler", "upscale_q",
-            "snow", "surfdetail",
+            "snow", "surfdetail", "weaponfx",
         ];
         // the Preset row is the Settings page's preset selector; Left / Right and Up / Down live in the game's memory card
         let elsewhere = ["preset", "leftright", "updown"];

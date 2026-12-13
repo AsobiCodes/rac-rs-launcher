@@ -240,7 +240,7 @@ impl Progress {
         let mut m = format!("The step '{}' did not finish.", self.step_name());
         if self.step == 1 {
             m = if self.disc_words.is_empty() {
-                "The disc image was not accepted.\n\nIt must be the disc of the game you are installing, as one .iso file: Ratchet & Clank (PAL / Europe v1.00 or USA v1.00) or Ratchet & Clank 2 (PAL / Europe v1.00 or USA v2.00). Click Try again and pick the right file.".to_string()
+                "The disc image was not accepted.\n\nIt must be the disc of the game you are installing, as one .iso file: Ratchet & Clank (PAL / Europe v1.00, USA v1.00 or Japan v1.02) or Ratchet & Clank 2 (PAL / Europe v1.00, USA v2.00 or Japan v1.00). Click Try again and pick the right file.".to_string()
             } else {
                 format!("The disc image was not accepted.\n\nIt must be the disc of the game you are installing, as one .iso file ({}). Click Try again and pick the right file.", self.disc_words)
             };
@@ -466,6 +466,7 @@ mod tests {
         let mut p = Progress::new(false);
         p.feed_line("== (b) disc image");
         assert!(p.error_text().starts_with("The disc image was not accepted."));
+        assert!(p.error_text().contains("Japan v1.02") && p.error_text().contains("Japan v1.00"), "{}", p.error_text());
         let mut p = Progress::new(false);
         p.feed_line("== (d) building");
         p.feed_line("error: failed to get `foo` as a dependency");

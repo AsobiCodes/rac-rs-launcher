@@ -2,7 +2,7 @@
 //! R&C 1 and R&C 2 (v0.1) are playable, each in its own install folder; R&C 3 is present but hidden (not announced).
 use std::path::{Path, PathBuf};
 
-/// A supported disc image (v1.00 of each region), values as in setup.ps1 `$Discs`.
+/// A supported disc image (one version per region), values as in setup.ps1 `$Discs`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DiscDef {
     pub serial: &'static str,
@@ -34,15 +34,20 @@ pub struct GameDef {
     pub min_version: &'static str,
 }
 
-pub const RAC1_DISCS: [DiscDef; 2] = [
+/// Each disc table is ordered by the game version that added the disc (`disc_since`), so the discs an older install knows are a prefix.
+/// R&C 1: PAL v1.00 and USA v1.00 (every version), Japan v1.02 (since `RAC1_JP_SINCE`).
+pub const RAC1_DISCS: [DiscDef; 3] = [
     DiscDef { serial: "SCES-50916", region: "PAL / Europe", name: "PAL / Europe v1.00 (SCES-50916)", size: 4_213_997_568, sha1: "B0DFBD8EAC0D84F173B6FC25D8A02A5FF22C652F" },
     DiscDef { serial: "SCUS-97199", region: "USA", name: "USA v1.00 (SCUS-97199)", size: 4_214_095_872, sha1: "AEE9275384F739C9B24CD5DE6F7E200292DB7B01" },
+    DiscDef { serial: "SCPS-15037", region: "Japan", name: "Japan v1.02 (SCPS-15037)", size: 1_807_187_968, sha1: "70485D9E9617CFB9C21F999C176F45144AA97289" },
 ];
 
-/// R&C 2: PAL v1.00 (since v0.1) and USA v2.00 "Going Commando" (since v0.2.0; the only USA version known).
-pub const RAC2_DISCS: [DiscDef; 2] = [
+/// R&C 2: PAL v1.00 (since v0.1), USA v2.00 "Going Commando" (since v0.2.0; the only USA version known) and Japan v1.00
+/// "Gagaga! Ginga no Commando-ssu" (since `RAC2_JP_SINCE`).
+pub const RAC2_DISCS: [DiscDef; 3] = [
     DiscDef { serial: "SCES-51607", region: "PAL / Europe", name: "PAL / Europe v1.00 (SCES-51607)", size: 3_548_545_024, sha1: "5A64211823E62FAF33C0E86F1AD4DF962A028ED0" },
     DiscDef { serial: "SCUS-97268", region: "USA", name: "USA v2.00 (SCUS-97268)", size: 3_824_615_424, sha1: "EEBA0FFF2118B14CBF838E6638EF7AF3E72C0C31" },
+    DiscDef { serial: "SCPS-15056", region: "Japan", name: "Japan v1.00 (SCPS-15056)", size: 3_683_680_256, sha1: "84608B7EE5F6AB57EF0598984CEE674487F4AC7E" },
 ];
 
 pub const GAMES: &[GameDef] = &[
@@ -96,16 +101,47 @@ pub const GAMES: &[GameDef] = &[
 /// The first R&C 2 game version that runs the USA disc (an older install's setup refuses it).
 pub const RAC2_USA_SINCE: &str = "0.2.0";
 
+/// The first R&C 1 game version that runs the Japanese disc SCPS-15037 (an older install's setup refuses it).
+pub const RAC1_JP_SINCE: &str = "0.7.0";
+
+/// The first R&C 2 game version that runs the Japanese disc SCPS-15056 (an older install's setup refuses it).
+pub const RAC2_JP_SINCE: &str = "0.4.0";
+
+/// The first version of game `id` whose setup accepts the disc `serial`; "" = every version.
+pub fn disc_since(id: &str, serial: &str) -> &'static str {
+    match (id, serial) {
+        ("rac2", "SCUS-97268") => RAC2_USA_SINCE,
+        ("rac1", "SCPS-15037") => RAC1_JP_SINCE,
+        ("rac2", "SCPS-15056") => RAC2_JP_SINCE,
+        _ => "",
+    }
+}
+
+pub fn edition(g: &'static GameDef, ja: bool) -> &'static GameDef {
+    static JP: [GameDef; 2] = [
+        GameDef { repo: ("AsobiCodes", "rac-rs-jp"), min_version: RAC1_JP_SINCE, ..GAMES[0] },
+        GameDef { repo: ("AsobiCodes", "rac-rs2-jp"), min_version: RAC2_JP_SINCE, ..GAMES[1] },
+    ];
+    if ja { JP.iter().find(|j| j.id == g.id).unwrap_or(g) } else { g }
+}
+
 impl GameDef {
-    /// This game as an INSTALL of game version `version` can use it: an R&C 2 install older than 0.2.0 knows the PAL disc only
-    /// (its setup would refuse the USA image), so the USA row is dropped. Other games and unknown versions are returned unchanged.
+    /// This game as an INSTALL of game version `version` can use it: the discs its setup knows (an R&C 2 install older than 0.2.0:
+    /// PAL only; an install older than the Japanese release: no Japan row). Unknown versions ("") are returned unchanged.
     pub fn for_version(&self, version: &str) -> GameDef {
-        if self.id == "rac2" && !version.is_empty() && crate::update::compare_version(version, RAC2_USA_SINCE) == std::cmp::Ordering::Less {
-            let all: &'static [DiscDef] = self.discs;
-            GameDef { discs: &all[..1], ..*self }
-        } else {
-            *self
+        if version.is_empty() {
+            return *self;
         }
+        let all: &'static [DiscDef] = self.discs;
+        // the table is ordered by `disc_since`, so the known discs are a prefix (test `disc_tables_are_ordered_by_since`)
+        let n = all
+            .iter()
+            .take_while(|d| {
+                let s = disc_since(self.id, d.serial);
+                s.is_empty() || crate::update::compare_version(version, s) != std::cmp::Ordering::Less
+            })
+            .count();
+        GameDef { discs: &all[..n], ..*self }
     }
 
     pub fn disc_by_size(&self, len: u64) -> Option<&'static DiscDef> {
@@ -306,6 +342,52 @@ mod tests {
         assert_eq!((d.serial, d.sha1.len()), ("SCES-51607", 40));
         assert_eq!(RAC1_DISCS[0].sha1.len(), 40);
         assert_eq!(game_by_id("rac1").unwrap().disc_by_size(4_214_095_872).unwrap().serial, "SCUS-97199");
+    }
+
+    #[test]
+    fn japanese_discs_are_known_by_size_and_serial() {
+        let (r1, r2) = (game_by_id("rac1").unwrap(), game_by_id("rac2").unwrap());
+        let d = r1.disc_by_size(1_807_187_968).unwrap();
+        assert_eq!((d.serial, d.region, d.name, d.sha1.len()), ("SCPS-15037", "Japan", "Japan v1.02 (SCPS-15037)", 40));
+        let d = r2.disc_by_size(3_683_680_256).unwrap();
+        assert_eq!((d.serial, d.region, d.name, d.sha1.len()), ("SCPS-15056", "Japan", "Japan v1.00 (SCPS-15056)", 40));
+        assert_eq!(r1.disc_by_serial("scps-15037").unwrap().size, 1_807_187_968);
+        assert!(r2.disc_by_size(1_807_187_968).is_none() && r1.disc_by_size(3_683_680_256).is_none(), "each game takes only its own JP disc");
+        assert_eq!(game_of_serial("SCPS-15037").unwrap().id, "rac1");
+        assert_eq!(game_of_serial("SCPS-15056").unwrap().id, "rac2");
+        // every size and SHA-1 differs from every other disc of both games (size picks the disc)
+        let all: Vec<&DiscDef> = RAC1_DISCS.iter().chain(RAC2_DISCS.iter()).collect();
+        for (i, a) in all.iter().enumerate() {
+            assert!(a.sha1.len() == 40 && a.sha1.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_lowercase()), "{}", a.serial);
+            for b in &all[i + 1..] {
+                assert!(a.size != b.size && a.sha1 != b.sha1, "{} / {}", a.serial, b.serial);
+            }
+        }
+    }
+
+    #[test]
+    fn disc_tables_are_ordered_by_since() {
+        for g in GAMES {
+            let since: Vec<&str> = g.discs.iter().map(|d| disc_since(g.id, d.serial)).collect();
+            for w in since.windows(2) {
+                let older = w[0].is_empty() || (!w[1].is_empty() && crate::update::compare_version(w[0], w[1]) != std::cmp::Ordering::Greater);
+                assert!(older, "{}: {:?}", g.id, since);
+            }
+        }
+    }
+
+    #[test]
+    fn an_install_knows_the_discs_of_its_version() {
+        let (r1, r2) = (game_by_id("rac1").unwrap(), game_by_id("rac2").unwrap());
+        let serials = |g: GameDef| g.discs.iter().map(|d| d.serial).collect::<Vec<_>>();
+        assert_eq!(serials(r1.for_version("0.6.0")), ["SCES-50916", "SCUS-97199"]);
+        assert_eq!(serials(r1.for_version(RAC1_JP_SINCE)), ["SCES-50916", "SCUS-97199", "SCPS-15037"]);
+        assert_eq!(serials(r1.for_version("")), ["SCES-50916", "SCUS-97199", "SCPS-15037"], "unknown version: all");
+        assert_eq!(serials(r2.for_version("0.1.1")), ["SCES-51607"]);
+        assert_eq!(serials(r2.for_version("0.3.0")), ["SCES-51607", "SCUS-97268"]);
+        assert_eq!(serials(r2.for_version(RAC2_JP_SINCE)), ["SCES-51607", "SCUS-97268", "SCPS-15056"]);
+        assert_eq!(serials(r2.for_version("9.0.0")), ["SCES-51607", "SCUS-97268", "SCPS-15056"]);
+        assert_eq!(disc_since("rac1", "SCUS-97199"), "");
     }
 
     #[test]

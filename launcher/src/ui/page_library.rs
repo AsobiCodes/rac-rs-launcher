@@ -4,7 +4,7 @@ use super::state_lib::{space_problem, AddDialog};
 use super::theme;
 use crate::games;
 use crate::library::{self, LibEntry, NEEDED_BYTES};
-use egui::{RichText, ScrollArea, Ui};
+use egui::{ScrollArea, Ui};
 use std::path::Path;
 
 /// What the Library shows about one entry (read from the disk).
@@ -93,13 +93,13 @@ impl App {
             ui.add_space(4.0);
             if self.lib_ui.confirm_delete.as_deref() == Some(e.id.as_str()) {
                 let msg = format!("Delete this backup? Its folder goes to the {}, with the saves that are in it. Your main install is not touched.", crate::platform::bin_name());
-                ui.label(RichText::new(msg).color(theme::TEXT));
+                ui.label(super::lang::rich(msg).color(theme::TEXT));
                 ui.horizontal(|ui| {
                     delete = theme::button(ui, "Yes, delete the backup");
                     cancel = theme::button(ui, "Cancel");
                 });
             } else if self.lib_ui.confirm_remove.as_deref() == Some(e.id.as_str()) {
-                ui.label(RichText::new("Remove this install from the list? Its files and saves stay on your disk.").color(theme::TEXT));
+                ui.label(super::lang::rich("Remove this install from the list? Its files and saves stay on your disk.").color(theme::TEXT));
                 ui.horizontal(|ui| {
                     remove = theme::button(ui, "Yes, remove from list");
                     cancel = theme::button(ui, "Cancel");
@@ -172,7 +172,7 @@ impl App {
             }
             if let Some((m, err)) = self.lib_ui.message.clone() {
                 ui.add_space(4.0);
-                ui.label(RichText::new(m).color(if err { theme::RED } else { theme::GREEN }).size(14.0));
+                ui.label(super::lang::rich(m).color(if err { theme::RED } else { theme::GREEN }).size(14.0));
             }
         });
     }
@@ -183,7 +183,7 @@ impl App {
         let mut changed = false;
         ui.horizontal(|ui| {
             let w = (ui.available_width() - 110.0).max(120.0);
-            let r = ui.add(egui::TextEdit::singleline(&mut t).hint_text(hint).desired_width(w).margin(egui::Margin::symmetric(10, 8)));
+            let r = ui.add(egui::TextEdit::singleline(&mut t).hint_text(super::lang::tr(hint)).desired_width(w).margin(egui::Margin::symmetric(10, 8)));
             r.widget_info(|| egui::WidgetInfo::text_edit(true, "", "", hint));
             changed = r.changed();
             if theme::button_enabled(ui, "Browse...", self.picker.is_none()) {
@@ -210,10 +210,10 @@ impl App {
             match library::check_folder(&path) {
                 Ok(f) => {
                     ok = true;
-                    ui.label(RichText::new(format!("Found {}, version {}. Ready to add.", games::game_by_id(f.game).map(|g| g.title).unwrap_or("Ratchet & Clank"), f.version)).color(theme::GREEN).size(14.5));
+                    ui.label(super::lang::rich(format!("Found {}, version {}. Ready to add.", games::game_by_id(f.game).map(|g| g.title).unwrap_or("Ratchet & Clank"), f.version)).color(theme::GREEN).size(14.5));
                 }
                 Err(m) => {
-                    ui.label(RichText::new(m).color(theme::RED).size(14.0));
+                    ui.label(super::lang::rich(m).color(theme::RED).size(14.0));
                 }
             }
         }
@@ -246,7 +246,7 @@ impl App {
                 ui.horizontal(|ui| {
                     ui.label(theme::muted("Game"));
                     for g in crate::games::visible_games().filter(|g| g.supported) {
-                        if ui.selectable_label(self.net.new_game == g.id, g.title).clicked() {
+                        if ui.selectable_label(self.net.new_game == g.id, super::lang::tr(g.title)).clicked() {
                             chosen = Some(g.id);
                         }
                     }
@@ -268,19 +268,21 @@ impl App {
             self.lib_ui.dialog = Some(AddDialog::New { text: t });
             self.lib_ui.message = None;
         }
-        self.load_versions(false);
-        self.version_picker(ui);
         let path = std::path::PathBuf::from(text.trim().trim_matches('"'));
         if !text.trim().is_empty() {
             self.free_space_line(ui, &path);
         }
-        if library::is_release_tree(&path) {
+        let existing = library::is_release_tree(&path);
+        let selectable = if existing {
             ui.label(theme::muted("This folder already holds a RAC-RS release. It will be used."));
+            true
         } else {
-            ui.label(theme::muted("The chosen version is downloaded from GitHub into this folder (a few MB), then you pick your disc to set the game up."));
-        }
+            let (owner, repo) = self.new_game_def().repo;
+            ui.label(theme::muted(format!("The flags select the package for a new download ({owner}/{repo}). Both editions support PAL, USA and Japan discs in current releases. Existing installs keep their update source.")));
+            self.version_picker(ui)
+        };
         ui.horizontal(|ui| {
-            if theme::button_enabled(ui, if library::is_release_tree(&path) { "Use this folder" } else { "Download the game" }, !text.trim().is_empty() && !self.downloading()) {
+            if theme::button_enabled(ui, if existing { "Use this folder" } else { "Download the game" }, selectable && !text.trim().is_empty() && !self.downloading()) {
                 self.lib_ui.message = Some(match self.new_install(&text) {
                     Ok(m) => {
                         self.lib_ui.dialog = None;
@@ -301,7 +303,7 @@ impl App {
             Some(f) => {
                 let low = space_problem(Some(f)).is_some();
                 let t = format!("Free space on that drive: {} (about {} needed).", library::size_text(f), library::size_text(NEEDED_BYTES));
-                ui.label(RichText::new(t).color(if low { theme::RED } else { theme::GREEN }).size(14.0));
+                ui.label(super::lang::rich(t).color(if low { theme::RED } else { theme::GREEN }).size(14.0));
             }
             None => {
                 ui.label(theme::muted("The free space of that drive is unknown."));

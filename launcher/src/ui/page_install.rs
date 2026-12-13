@@ -113,7 +113,7 @@ impl App {
                     });
                     if self.confirm_cancel {
                         ui.horizontal_wrapped(|ui| {
-                            ui.label(RichText::new("Stop the setup? You can start it again later and it continues.").color(theme::ORANGE));
+                            ui.label(super::lang::rich("Stop the setup? You can start it again later and it continues.").color(theme::ORANGE));
                             cancel_yes = theme::button(ui, "Yes, stop");
                             cancel_no = theme::button(ui, "Keep going");
                         });
@@ -131,8 +131,8 @@ impl App {
                             step_icon(ui, st);
                             let t = match st {
                                 StepState::Active => theme::bold(*n, 16.0),
-                                StepState::Pending => RichText::new(*n).size(16.0).color(theme::MUTED),
-                                _ => RichText::new(*n).size(16.0),
+                                StepState::Pending => super::lang::rich(*n).size(16.0).color(theme::MUTED),
+                                _ => super::lang::rich(*n).size(16.0),
                             };
                             ui.label(t);
                         });
@@ -140,13 +140,13 @@ impl App {
                     ui.add_space(8.0);
                     theme::progress(ui, pr.progress as f32 / 100.0, 12.0, theme::ORANGE);
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(format!("Elapsed: {}", format_elapsed(started.elapsed()))).size(14.5));
+                        ui.label(super::lang::rich(format!("Elapsed: {}", format_elapsed(started.elapsed()))).size(14.5));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             ui.label(theme::bold(format!("{pct}%"), 15.0));
                         });
                     });
-                    ui.label(theme::muted(truncate(&pr.status, 110)));
-                    ui.label(RichText::new(note).size(14.5));
+                    ui.label(theme::muted(truncate(&super::lang::tr(&pr.status), 110)));
+                    ui.label(super::lang::rich(note).size(14.5));
                     toggle = theme::link(ui, if self.show_details { "Hide details" } else { "Show details" });
                 });
                 if self.show_details {
@@ -182,7 +182,7 @@ impl App {
                 });
                 theme::card_colored(ui, theme::RED, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.label(RichText::new(msg).size(15.0));
+                    ui.label(super::lang::rich(msg).size(15.0));
                 });
                 if !log.is_empty() {
                     ui.label(theme::muted("Details"));
@@ -252,7 +252,7 @@ impl App {
                 big_check(ui, theme::GREEN);
                 ui.add_space(6.0);
                 ui.label(theme::bold(title, 28.0));
-                ui.label(RichText::new("Everything is set up. Click Play to start the game.").size(15.0));
+                ui.label(super::lang::rich("Everything is set up. Click Play to start the game.").size(15.0));
                 ui.add_space(10.0);
                 play = theme::primary_button(ui, "Play", Vec2::new(300.0, 76.0), !self.game_running());
                 if !note.is_empty() {

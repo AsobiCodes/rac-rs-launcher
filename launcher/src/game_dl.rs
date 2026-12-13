@@ -42,7 +42,7 @@ pub fn too_old_message(windows: bool, version: &str) -> Option<String> {
 
 /// The oldest installable version of `game` on this system (R&C 1: the table above; the other games: their own `min_version`).
 pub fn min_for(windows: bool, game: &crate::games::GameDef) -> &'static str {
-    if game.id == "rac1" {
+    if game.repo == releases::GAME_REPO {
         min_installable(windows)
     } else {
         game.min_version
@@ -73,7 +73,7 @@ pub fn installable_for_game(windows: bool, game: &crate::games::GameDef, list: &
     let min = min_for(windows, game);
     let mut v: Vec<Installable> = list
         .iter()
-        .filter(|r| !r.draft && (show_test || !r.prerelease))
+        .filter(|r| !r.draft && ((show_test && !game.repo.1.ends_with("-jp")) || !r.prerelease))
         .filter(|r| crate::update::compare_version(&r.version(), min) != std::cmp::Ordering::Less)
         .filter(|r| r.asset(&format!("{}-{}.zip", game.zip_prefix, r.version())).map(|a| releases::digest_hex(a).is_some()).unwrap_or(false))
         .map(|r| Installable { version: r.version(), date: r.date(), prerelease: r.prerelease, notes: r.notes() })
@@ -163,6 +163,9 @@ pub fn run_game(game: &crate::games::GameDef, src: &ReleaseSource, dest: &Path, 
         None => src.latest()?,
         Some(v) => src.list()?.into_iter().find(|r| !r.draft && r.version() == v).ok_or(ReleaseError::NotFound)?,
     };
+    if game.repo.1.ends_with("-jp") && (rel.prerelease || crate::update::compare_version(&rel.version(), game.min_version).is_lt()) {
+        return Err(ReleaseError::NotFound);
+    }
     let asset = game_asset_for(game.zip_prefix, &rel).ok_or_else(|| ReleaseError::Bad("the release has no game zip".into()))?.clone();
     if let Ok(mut g) = version.lock() {
         *g = rel.version();
@@ -175,7 +178,11 @@ pub fn run_game(game: &crate::games::GameDef, src: &ReleaseSource, dest: &Path, 
         unpack(&zip, dest, t)
     });
     let _ = std::fs::remove_dir_all(&tmp);
-    r.map(|_| rel.version())
+    r?;
+    if game.repo.1.ends_with("-jp") {
+        std::fs::write(dest.join("JP_RELEASE"), b"ja\n").map_err(|e| ReleaseError::Bad(e.to_string()))?;
+    }
+    Ok(rel.version())
 }
 
 /// A zip entry name as a safe relative path: no `..`, no root, no drive letter. None = refuse.

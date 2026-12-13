@@ -22,8 +22,8 @@ pub const PACK_MIN_BYTES: u64 = 32 * 1024 * 1024;
 pub const MARKER: &str = "backup.txt";
 pub const CANCELLED: &str = "The backup was cancelled.";
 /// `Play.cmd` on Windows, `play.sh` on Linux (the start script of the backup).
-fn top_files(windows: bool) -> [&'static str; 6] {
-    ["VERSION", if windows { "Play.cmd" } else { "play.sh" }, "CHANGELOG.md", "README.md", "LICENSE", "NOTICE.md"]
+fn top_files(windows: bool) -> [&'static str; 7] {
+    ["VERSION", if windows { "Play.cmd" } else { "play.sh" }, "CHANGELOG.md", "README.md", "LICENSE", "NOTICE.md", "JP_RELEASE"]
 }
 const FIXED_FILES: [&str; 4] = ["generated/play.cfg", "generated/built_version.txt", "oracle/stubs.txt", "oracle/hand/hand_skip.txt"];
 const MARGIN_BYTES: u64 = 64 * 1024 * 1024;

@@ -57,6 +57,18 @@ pub fn min_window_px(native: f32, monitor_px: Option<Vec2>) -> Vec2 {
     }
 }
 
+/// A window larger than the monitor (a size saved on a bigger screen or at another scale, a TV used as a monitor) comes back as the
+/// largest size the monitor takes (`MONITOR_SHARE`, room for the title bar and the taskbar); `None` when it already fits or the
+/// monitor is unknown. Pixels in, pixels out.
+pub fn oversize_fix(win_px: Vec2, monitor_px: Option<Vec2>) -> Option<Vec2> {
+    let m = monitor_px.filter(|m| m.x >= MIN_REAL_PX.x && m.y >= MIN_REAL_PX.y)?;
+    let max = Vec2::new((m.x * MONITOR_SHARE.x).floor(), (m.y * MONITOR_SHARE.y).floor());
+    if win_px.x <= max.x + 1.0 && win_px.y <= max.y + 1.0 {
+        return None;
+    }
+    Some(Vec2::new(win_px.x.min(max.x), win_px.y.min(max.y)))
+}
+
 /// A zoom key press (egui's own shortcuts: Ctrl +, Ctrl =, Ctrl -, Ctrl 0).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ZoomKey {
@@ -96,12 +108,13 @@ pub struct Fit {
     user: f32,
     keys_taken: bool,
     sent_min: Option<(i32, i32)>,
+    size_checked: bool,
     last_zoom: Option<f32>,
 }
 
 impl Default for Fit {
     fn default() -> Self {
-        Fit { user: 1.0, keys_taken: false, sent_min: None, last_zoom: None }
+        Fit { user: 1.0, keys_taken: false, sent_min: None, size_checked: false, last_zoom: None }
     }
 }
 
@@ -169,6 +182,15 @@ impl Fit {
             // points at the zoom of this frame: the window code converts them with the same zoom (a new zoom starts next frame)
             ctx.send_viewport_cmd(ViewportCommand::MinInnerSize(min / ppp));
         }
+        // once, with the monitor known: a window bigger than the screen is brought back inside it
+        if !self.size_checked && monitor_px.is_some() {
+            self.size_checked = true;
+            // build 126 review RV126_F m1: a maximized / fullscreen window fills the screen on purpose (it always passed the 90 % test)
+            let fills = info.maximized == Some(true) || info.fullscreen == Some(true);
+            if let Some(fix) = oversize_fix(win_px, monitor_px).filter(|_| !fills) {
+                ctx.send_viewport_cmd(ViewportCommand::InnerSize(fix / ppp));
+            }
+        }
     }
 }
 
@@ -223,6 +245,22 @@ mod tests {
             assert!(pts.x >= MIN_W - 0.5 && pts.y >= MIN_H - 0.5, "{w}x{h}: {pts:?}");
         }
         assert!(zoom_at(800.0, 600.0, 1.0) < 1.0);
+    }
+
+    #[test]
+    fn a_window_bigger_than_the_monitor_is_brought_back() {
+        // fits: nothing to do (1366 x 768 at 125 %: the 860 x 580 point minimum is 1075 x 725 pixels, a bit over the share, but the window
+        // the OS allows is already bounded by `min_window_px`)
+        assert_eq!(oversize_fix(vec2(1000.0, 650.0), Some(vec2(1366.0, 768.0))), None);
+        assert_eq!(oversize_fix(vec2(1920.0, 1080.0), Some(vec2(3840.0, 2160.0))), None);
+        // saved on a TV, opened on a laptop / a Deck
+        assert_eq!(oversize_fix(vec2(3000.0, 1800.0), Some(vec2(1366.0, 768.0))), Some(vec2(1229.0, 652.0)));
+        assert_eq!(oversize_fix(vec2(1280.0, 800.0), Some(vec2(1280.0, 800.0))), Some(vec2(1152.0, 680.0)));
+        // only the side that is too big shrinks
+        assert_eq!(oversize_fix(vec2(900.0, 900.0), Some(vec2(1366.0, 768.0))), Some(vec2(900.0, 652.0)));
+        // unknown or nonsense monitor: left alone
+        assert_eq!(oversize_fix(vec2(5000.0, 5000.0), None), None);
+        assert_eq!(oversize_fix(vec2(5000.0, 5000.0), Some(vec2(0.0, 0.0))), None);
     }
 
     #[test]

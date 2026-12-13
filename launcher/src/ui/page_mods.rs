@@ -10,7 +10,7 @@ use crate::mods::import::{self, Candidate, ImportState, ReadState, Source};
 use crate::mods::settings::SettingsFile;
 use crate::mods::{ModEntry, ModStore};
 use crate::platform;
-use egui::{RichText, ScrollArea, Ui};
+use egui::{ScrollArea, Ui};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -170,6 +170,11 @@ impl App {
     }
 
     pub fn show_mods(&mut self, ui: &mut Ui) {
+        // the whole page scrolls (launcher#2: on a small window or a big scale the cards above the list left the list a sliver)
+        ScrollArea::vertical().auto_shrink([false, false]).id_salt("mods_page").show(ui, |ui| self.show_mods_inner(ui));
+    }
+
+    fn show_mods_inner(&mut self, ui: &mut Ui) {
         ui.label(theme::bold("Mods", 22.0));
         ui.label(theme::muted(if self.is_rac2() {
             "Script mods and texture packs, including ones made for PCSX2. Changes apply the next time the game starts."
@@ -184,7 +189,7 @@ impl App {
         if let Some(n) = gating::mods_needs_text(self.rac1().id, &self.info.local_version, gating::TEXTURE_PACKS) {
             theme::card_colored(ui, theme::ORANGE, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(RichText::new("Mods and texture packs take effect once the game is updated.").color(theme::ORANGE).size(14.0));
+                ui.label(super::lang::rich("Mods and texture packs take effect once the game is updated.").color(theme::ORANGE).size(14.0));
                 ui.label(theme::muted(format!("{n} You can already add and sort them here; they are used as soon as the game knows them.")));
             });
             ui.add_space(4.0);
@@ -204,10 +209,8 @@ impl App {
             self.mods_empty(ui);
             return;
         }
-        ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            ui.add_enabled_ui(!running, |ui| self.mod_lists(ui));
-            ui.add_space(8.0);
-        });
+        ui.add_enabled_ui(!running, |ui| self.mod_lists(ui));
+        ui.add_space(8.0);
     }
 
     /// The mod rows: script mods first, then texture packs, each list under a heading when both kinds are installed.
@@ -295,7 +298,7 @@ impl App {
                 let m = m.clone();
                 theme::card_colored(ui, theme::RED, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.label(RichText::new(m).color(theme::TEXT));
+                    ui.label(super::lang::rich(m).color(theme::TEXT));
                     if theme::button(ui, "OK") {
                         self.mods_ui.add = AddState::None;
                     }
@@ -308,7 +311,7 @@ impl App {
                     ui.label(theme::bold("PCSX2 texture folders found", 16.0));
                     for (serial, src) in &list {
                         ui.horizontal(|ui| {
-                            ui.label(RichText::new(format!("{serial}  -  {}", src.path().display())).size(13.5));
+                            ui.label(super::lang::rich(format!("{serial}  -  {}", src.path().display())).size(13.5));
                             if theme::button(ui, "Look at it") {
                                 self.mods_inspect(src.path());
                             }
@@ -373,14 +376,14 @@ impl App {
                 serial_note.as_ref().map(|s| format!("  -  made for {s}")).unwrap_or_default()
             )));
             if let Some(why) = &refusal {
-                ui.label(RichText::new(why).color(theme::ORANGE));
+                ui.label(super::lang::rich(why).color(theme::ORANGE));
             } else if mismatch {
-                ui.label(RichText::new(format!("Your disc is {}. {}", disc.unwrap_or(""), crate::mods::OTHER_REGION_NOTE)).color(theme::ORANGE));
+                ui.label(super::lang::rich(format!("Your disc is {}. {}", disc.unwrap_or(""), crate::mods::OTHER_REGION_NOTE)).color(theme::ORANGE));
             }
             if cand.info.is_none() && refusal.is_none() {
                 ui.horizontal(|ui| {
-                    ui.label("Name:");
-                    ui.add(egui::TextEdit::singleline(name).desired_width(280.0).hint_text("Name of this mod"));
+                    ui.label(super::lang::tr("Name:"));
+                    ui.add(egui::TextEdit::singleline(name).desired_width(280.0).hint_text(super::lang::tr("Name of this mod")));
                 });
             }
             ui.horizontal(|ui| {
@@ -448,7 +451,7 @@ impl App {
                         });
                         ui.label(theme::muted(mod_subtitle(&e)));
                         if let Some(w) = row_note(&block, &warn) {
-                            ui.label(RichText::new(w).color(theme::ORANGE).size(13.0));
+                            ui.label(super::lang::rich(w).color(theme::ORANGE).size(13.0));
                         }
                         let c = page_mods_update::strip(ui, &upd);
                         upd_clicks.update |= c.update;
@@ -528,7 +531,7 @@ impl App {
     fn mod_confirm_remove(&mut self, ui: &mut Ui, id: &str, e: &ModEntry) {
         theme::card_colored(ui, theme::RED, |ui| {
             ui.set_width(ui.available_width());
-            ui.label(format!("Remove \"{}\"? It goes to the {}.", e.name(), crate::platform::bin_name()));
+            ui.label(super::lang::tr(format!("Remove \"{}\"? It goes to the {}.", e.name(), crate::platform::bin_name())));
             ui.horizontal(|ui| {
                 if theme::button(ui, "Yes, remove it") {
                     match self.mods_ui.store.remove(id) {
@@ -603,9 +606,9 @@ fn short_text(text: &str, max: usize) -> String {
 /// Notes above a settings panel: a file the launcher must not write, or one it will replace.
 fn settings_notes(ui: &mut Ui, newer: bool, broken: Option<&str>) {
     if newer {
-        ui.label(RichText::new("settings.json was written by a newer version of the game. It is shown here but cannot be changed from this launcher.").color(theme::ORANGE).size(13.0));
+        ui.label(super::lang::rich("settings.json was written by a newer version of the game. It is shown here but cannot be changed from this launcher.").color(theme::ORANGE).size(13.0));
     } else if let Some(why) = broken {
-        ui.label(RichText::new(format!("settings.json is damaged ({why}). The defaults are shown; the first change you make saves a new file and keeps the old one as settings.json.broken.")).color(theme::ORANGE).size(13.0));
+        ui.label(super::lang::rich(format!("settings.json is damaged ({why}). The defaults are shown; the first change you make saves a new file and keeps the old one as settings.json.broken.")).color(theme::ORANGE).size(13.0));
     }
 }
 
@@ -614,13 +617,13 @@ fn mod_subtitle(e: &ModEntry) -> String {
         Ok(i) => {
             let mut parts: Vec<String> = Vec::new();
             if !i.author.is_empty() {
-                parts.push(format!("by {}", i.author));
+                parts.push(super::lang::tr(format!("by {}", i.author)));
             }
             if !i.version.is_empty() {
                 parts.push(format!("v{}", i.version));
             }
             if !i.description.is_empty() {
-                parts.push(short_text(i.description.lines().next().unwrap_or(""), 110));
+                parts.push(short_text(&super::lang::tr(i.description.lines().next().unwrap_or("")), 110));
             }
             parts.join("  -  ")
         }
@@ -630,14 +633,14 @@ fn mod_subtitle(e: &ModEntry) -> String {
 
 fn mod_details(ui: &mut Ui, e: &ModEntry) {
     if let (Ok(i), Some(m)) = (&e.info, &e.script) {
-        ui.label(&i.description);
+        ui.label(super::lang::tr(&i.description));
         let games: Vec<String> = m.games.iter().map(|(g, v)| format!("{} ({})", g, v.join(", "))).collect();
         let folder = e.dir.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
         ui.label(theme::muted(format!("Made for: {}   Id: {}   Folder name: {}", games.join("; "), m.id, folder)));
     } else if let Ok(i) = &e.info {
         // the first line is already under the name; the details show a longer text only
         if i.description.lines().count() > 1 {
-            ui.label(&i.description);
+            ui.label(super::lang::tr(&i.description));
         }
         let serials = if i.serials.is_empty() { "any disc".to_string() } else { i.serials.join(", ") };
         ui.label(theme::muted(format!("Made for: {serials}   Source: {}   Folder name: {}", if i.source.is_empty() { "unknown" } else { &i.source }, e.id)));

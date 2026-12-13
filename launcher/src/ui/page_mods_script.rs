@@ -5,7 +5,7 @@ use super::theme;
 use crate::mods::keys::{self, Capture};
 use crate::mods::script::ScriptMod;
 use crate::mods::settings::{self, Kind, Lit, SettingDef};
-use egui::{Color32, RichText, Ui};
+use egui::{Color32, Ui};
 use serde_json::{Map, Value as Json};
 use std::collections::HashMap;
 
@@ -38,7 +38,7 @@ pub fn panel(ui: &mut Ui, m: &ScriptMod, given: &Map<String, Json>, st: &mut Pan
             setting_row(ui, m, d, &cur, st, &mut out);
         }
         if m.settings.iter().any(|d| d.advanced) {
-            egui::CollapsingHeader::new(RichText::new("Advanced").size(14.0).color(theme::MUTED)).id_salt((&m.id, "advanced")).show(ui, |ui| {
+            egui::CollapsingHeader::new(super::lang::rich("Advanced").size(14.0).color(theme::MUTED)).id_salt((&m.id, "advanced")).show(ui, |ui| {
                 for d in m.settings.iter().filter(|d| d.advanced) {
                     setting_row(ui, m, d, &cur, st, &mut out);
                 }
@@ -98,7 +98,7 @@ fn wrapped_buttons(ui: &mut Ui, labels: &[&str], selected: Option<usize>) -> Opt
     let mut clicked = None;
     for (i, l) in labels.iter().enumerate() {
         let on = selected == Some(i);
-        let b = egui::Button::new(RichText::new(*l).color(if on { theme::ON_ORANGE } else { theme::TEXT })).fill(if on { theme::ORANGE } else { theme::CARD_HI });
+        let b = egui::Button::new(super::lang::rich(*l).color(if on { theme::ON_ORANGE } else { theme::TEXT })).fill(if on { theme::ORANGE } else { theme::CARD_HI });
         if ui.add(b).clicked() {
             clicked = Some(i);
         }
@@ -130,7 +130,7 @@ fn setting_row(ui: &mut Ui, m: &ScriptMod, d: &SettingDef, cur: &[Json], st: &mu
                 ui.label(theme::muted(&d.description).size(12.5));
             }
             if !conflicts.is_empty() {
-                ui.label(RichText::new(format!("Also used by {}: both react to the same input.", conflicts.join(", "))).color(theme::ORANGE).size(12.5));
+                ui.label(super::lang::rich(format!("Also used by {}: both react to the same input.", conflicts.join(", "))).color(theme::ORANGE).size(12.5));
             }
             l
         })
@@ -176,9 +176,9 @@ fn choice_control(ui: &mut Ui, m: &ScriptMod, d: &SettingDef, choices: &[setting
         return theme::segmented(ui, &format!("{}.{}", m.id, d.key), &d.name, &labels, sel).map(|i| Json::from(choices[i].value.clone()));
     }
     let mut picked = None;
-    let combo = egui::ComboBox::from_id_salt((&m.id, &d.key)).width(room.min(250.0)).selected_text(sel.map(|i| labels[i]).unwrap_or("")).show_ui(ui, |ui| {
+    let combo = egui::ComboBox::from_id_salt((&m.id, &d.key)).width(room.min(250.0)).selected_text(super::lang::tr(sel.map(|i| labels[i]).unwrap_or(""))).show_ui(ui, |ui| {
         for (i, c) in choices.iter().enumerate() {
-            if ui.selectable_label(sel == Some(i), &c.name).clicked() {
+            if ui.selectable_label(sel == Some(i), super::lang::tr(&c.name)).clicked() {
                 picked = Some(Json::from(c.value.clone()));
             }
         }
@@ -292,7 +292,7 @@ fn keybind_control(ui: &mut Ui, m: &ScriptMod, d: &SettingDef, binds: usize, val
             names.get(slot).map(|n| keys::friendly(n)).unwrap_or_else(|| "Not set".to_string())
         };
         let color = if mine { theme::ON_ORANGE } else if names.get(slot).is_some() { theme::TEXT } else { theme::MUTED };
-        let b = egui::Button::new(RichText::new(&label).color(color)).min_size(egui::vec2(120.0, 28.0)).fill(if mine { theme::ORANGE } else { theme::CARD_HI });
+        let b = egui::Button::new(super::lang::rich(&label).color(color)).min_size(egui::vec2(120.0, 28.0)).fill(if mine { theme::ORANGE } else { theme::CARD_HI });
         let resp = ui.add(b);
         resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{}, input {}: {}", d.name, slot + 1, label)));
         if resp.clicked() {

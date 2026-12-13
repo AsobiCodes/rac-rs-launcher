@@ -70,6 +70,10 @@ pub const TABLE: &[(&str, [&str; 3])] = &[
     ("snow", ["low", "medium", "high"]),
     // Surface detail (build 104, game 0.6 / RAC-RS 2 0.3): an extra key too (pcopts_extra.rs), High = the default = no line.
     ("surfdetail", ["off", "detail", "bump"]),
+    // Lava (build 133, game 0.7 / RAC-RS 2 0.4): an extra key (pcopts_extra.rs), Medium and High = the default = no line.
+    ("lavalook", ["original", "enhanced", "enhanced"]),
+    // Weapon effects (build 133, game 0.7 / RAC-RS 2 0.4): an extra key too, Medium and High = the default = no line.
+    ("weaponfx", ["original", "enhanced", "enhanced"]),
 ];
 
 /// Culling (the game skips drawing what is out of view) is On in every preset. It has no row on the Settings page and no column in `TABLE`:
@@ -106,7 +110,7 @@ const FOLLOWS_PRESET: [&str; 3] = ["fur", "fire", "smoke"];
 /// (retail/pcext/presets.rs `effects_of_matching`, on `Vals`) does not look at them, so `value_of`'s fallback skips them too. The Preset
 /// selector (`matches` / `detect`) DOES check them, as the game's `detect_now` does (`with_live`): a file with `snow` or `surfdetail`
 /// off the preset's value is Custom.
-const LIVE_KEYS: [&str; 2] = ["snow", "surfdetail"];
+const LIVE_KEYS: [&str; 4] = ["snow", "surfdetail", "lavalook", "weaponfx"];
 
 /// What the game reads for `key`: the file's value; else, for fur / fire / smoke, the TABLE value of the first of High, Medium, Low whose
 /// other TABLE keys (these three left out) match the file, Off when none does; else the row's default. ONE reading for the Settings
@@ -341,7 +345,7 @@ mod tests {
         // the note
         assert!(version_note("0.2.2").unwrap().contains("0.2.2"));
         assert_eq!(p.get("fog"), None, "fog is unknown to 0.3.0");
-        assert!(version_note("0.6.0").is_none() && version_note("0.5.0").is_some() && version_note("0.4.0").is_some() && version_note("0.3.0").is_some());
+        assert!(version_note("0.7.0").is_none() && version_note("0.6.0").is_some() && version_note("0.5.0").is_some() && version_note("0.4.0").is_some() && version_note("0.3.0").is_some());
     }
 
     #[test]
@@ -373,7 +377,7 @@ mod tests {
     /// A pc_options.txt body of a game before the fur / fire / smoke rows: every table line of one preset except those three keys (the
     /// same file the game's test builds from assets/gfx_presets.txt, furopt.rs `a_file_without_the_key_follows_its_preset`).
     fn v04_file(preset: &str) -> String {
-        let skip = ["fur=", "fire=", "smoke=", "snow=", "surfdetail="];
+        let skip = ["fur=", "fire=", "smoke=", "snow=", "surfdetail=", "lavalook=", "weaponfx="];
         let pre = format!("{preset}.");
         table_text().lines().filter_map(|l| l.strip_prefix(&pre)).filter(|l| !skip.iter().any(|s| l.starts_with(s))).map(|l| format!("{l}\n")).collect()
     }

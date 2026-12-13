@@ -83,6 +83,12 @@ pub const FIRST_VERSION: &[(&str, &str)] = &[
     ("burstcloud", "0.6.0"),
     // build 104: Surface detail (surfdetail=off|detail|bump, engine detail_option.rs) came with 0.6.0 (R&C 2: 0.3.0, never gated)
     ("surfdetail", "0.6.0"),
+    // build 126: Weapon effects (weaponfx=original|enhanced, engine wfx_option.rs) comes with R&C 1 0.7.0 (R&C 2: 0.4.0, never gated; R&C 1 has looks for Tesla / Blaster / explosives)
+    ("weaponfx", "0.7.0"),
+    // build 133: Lava (lavalook=original|enhanced, engine lava_option.rs) comes with R&C 1 0.7.0 (R&C 2: 0.4.0, never gated)
+    ("lavalook", "0.7.0"),
+    // build 133: Achievement pop-ups (achpopup=on|off, engine achievements/popup.rs) comes with R&C 1 0.7.0 (R&C 2: 0.4.0, never gated)
+    ("achpopup", "0.7.0"),
     // pc_options.txt: the DLSS preset (dlss_preset=m|l|k|j, no line = Auto) came with 0.5.1; the game's menu has no row for it (launcher only)
     ("dlss_preset", "0.5.1"),
     // pc_options.txt: the scene MSAA mode (scene_msaa=4x|upscaler_off, no line = the game's default) came with 0.5.1; launcher only
@@ -219,10 +225,32 @@ pub fn mods_available(game_id: &str, version: &str, feature: &str) -> bool {
     mods_needs_text(game_id, version, feature).is_none()
 }
 
+/// [b134 F2] Options of R&C 2 that its public v0.3.0 does not know (R&C 2 has its own version numbers; the R&C 1 table above never applies to it).
+pub const RAC2_FIRST_VERSION: &[(&str, &str)] = &[("weaponfx", "0.4.0"), ("lavalook", "0.4.0"), ("achpopup", "0.4.0")];
+
+/// The plain-English line for an R&C 2 option the install at `version` does not know yet; None = known (or the version is not known yet:
+/// no VERSION file counts as new, as `App::gate_version`).
+pub fn rac2_needs_text(version: &str, key: &str) -> Option<String> {
+    let first = RAC2_FIRST_VERSION.iter().find(|(k, _)| *k == key).map(|(_, v)| *v)?;
+    let v = release_of(version);
+    if v.is_empty() || compare_version(v, first) != Ordering::Less {
+        return None;
+    }
+    Some(format!("Needs game version {first} or newer (this install is {v}). Update the game to use it."))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
+
+    #[test]
+    fn rac2_effect_rows_need_040() {
+        assert!(rac2_needs_text("0.3.0", "weaponfx").is_some() && rac2_needs_text("0.3.0", "lavalook").is_some() && rac2_needs_text("0.3.0", "achpopup").is_some());
+        assert!(rac2_needs_text("0.4.0", "weaponfx").is_none() && rac2_needs_text("0.4.0-rc1", "lavalook").is_none());
+        assert!(rac2_needs_text("", "weaponfx").is_none(), "unknown version = new");
+        assert!(rac2_needs_text("0.3.0", "snow").is_none(), "other keys are not gated here");
+    }
     #[test]
     fn modern2_needs_new_game_version() {
         assert!(!modern2_available("rac1", "0.5.1") && modern2_available("rac1", "0.6.0") && modern2_available("rac1", "0.10.0"));

@@ -18,6 +18,7 @@ impl LauncherApp {
 
     /// Draws the whole window into `ui` (the root ui of the frame). Also used by the snapshot tests.
     pub fn draw(&mut self, ui: &mut Ui) {
+        super::lang::select(self.app.cfg.japanese);
         let ctx = ui.ctx().clone();
         self.app.profile_ui.anchor = None;
         let side = egui::Frame::new().fill(theme::SIDEBAR).inner_margin(Margin::symmetric(14, 16));
@@ -56,7 +57,7 @@ impl LauncherApp {
             let rect = ctx.content_rect();
             let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("drop")));
             p.rect_filled(rect, 0, egui::Color32::from_rgba_unmultiplied(0, 0, 0, 150));
-            p.text(rect.center(), Align2::CENTER_CENTER, "Drop it here", egui::FontId::new(30.0, theme::bold_family()), theme::ORANGE);
+            p.text(rect.center(), Align2::CENTER_CENTER, super::lang::tr("Drop it here"), egui::FontId::new(30.0, theme::bold_family()), theme::ORANGE);
         }
     }
 
@@ -72,7 +73,7 @@ impl LauncherApp {
                 .inner_margin(Margin::symmetric(16, 12))
                 .show(ui, |ui| {
                     ui.set_max_width(420.0);
-                    ui.label(egui::RichText::new(text).size(14.0).color(theme::TEXT));
+                    ui.label(super::lang::rich(text).size(14.0).color(theme::TEXT));
                 });
         });
     }
@@ -163,6 +164,7 @@ pub struct StartInfo {
 
 impl eframe::App for LauncherApp {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        super::lang::select(self.app.cfg.japanese);
         let ctx = ui.ctx().clone();
         if ctx.input(|i| i.viewport().close_requested()) && !self.app.quit_now {
             if self.app.busy() {

@@ -3,7 +3,7 @@
 use super::presets::{self, Preset};
 use super::state::App;
 use super::theme;
-use egui::{RichText, Ui, Vec2};
+use egui::{Ui, Vec2};
 
 const HELP: &str = "Sets the picture options below in one click. Low and Medium turn the costly ones down for slower PCs; High is the game's own default. Change any option afterwards and this shows Custom.";
 
@@ -49,7 +49,7 @@ impl App {
                 ui.label(theme::bold("Preset", 15.5));
                 ui.label(theme::muted(HELP));
                 if let Some(n) = &note {
-                    ui.label(RichText::new(n.clone()).color(theme::ORANGE).size(13.0));
+                    ui.label(super::lang::rich(n.clone()).color(theme::ORANGE).size(13.0));
                 }
             };
             ui.add_enabled_ui(!ro, |ui| {

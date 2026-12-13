@@ -168,6 +168,7 @@ pub fn evaluate_feed(game: &GameDef, local: &str, built: &str, remote: &Result<S
 pub fn check_async(game: &'static GameDef, local: String, built: String, base: Option<String>, root: PathBuf, slot: Arc<Mutex<UpdateState>>) {
     std::thread::spawn(move || {
         let t = Duration::from_millis(4000);
+        let game = crate::games::edition(game, root.join("JP_RELEASE").is_file());
         let rv = fetch_remote(base.as_deref(), game.repo, "VERSION", t);
         let newer = rv.as_deref().map(|v| is_version(v.trim()) && compare_version(v.trim(), &local) == std::cmp::Ordering::Greater).unwrap_or(false);
         let log = if newer { fetch_remote(base.as_deref(), game.repo, "CHANGELOG.md", t).ok() } else { std::fs::read_to_string(root.join("CHANGELOG.md")).ok() };

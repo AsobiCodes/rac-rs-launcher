@@ -5,12 +5,12 @@ use crate::game_dl::{STAGE_DOWNLOAD, STAGE_UNPACK};
 use crate::library::size_text;
 use crate::releases;
 use crate::selfupdate::{SelfState, OWN_VERSION};
-use egui::{RichText, ScrollArea, Ui};
+use egui::{ScrollArea, Ui};
 use std::sync::atomic::Ordering;
 
 /// "412 MB of 960 MB - 8.4 MB/s".
 pub fn transfer_text(done: u64, total: u64, speed: f64) -> String {
-    let mut t = if total > 0 { format!("{} of {}", size_text(done), size_text(total)) } else { size_text(done) };
+    let mut t = if total > 0 { format!("{}{}{}", size_text(done), if super::lang::japanese() { " / " } else { " of " }, size_text(total)) } else { size_text(done) };
     if speed > 1.0 {
         t.push_str(&format!(" - {}/s", size_text(speed as u64)));
     }
@@ -39,7 +39,7 @@ impl App {
                 ui.label(theme::muted(format!("Into {dest}")));
                 ui.add_space(4.0);
                 theme::progress(ui, frac, 12.0, theme::BLUE);
-                ui.label(RichText::new(line).size(14.0));
+                ui.label(super::lang::rich(line).size(14.0));
                 cancel = theme::button(ui, "Cancel download");
             });
             ui.add_space(8.0);
@@ -51,7 +51,7 @@ impl App {
             theme::card_colored(ui, theme::RED, |ui| {
                 ui.set_width(ui.available_width());
                 ui.label(theme::bold("The download did not finish", 17.0));
-                ui.label(RichText::new(msg).color(theme::TEXT).size(14.5));
+                ui.label(super::lang::rich(msg).color(theme::TEXT).size(14.5));
                 dismiss = theme::button(ui, "OK");
             });
             ui.add_space(8.0);
@@ -83,7 +83,7 @@ impl App {
                     egui::Frame::new().fill(theme::BG).corner_radius(egui::CornerRadius::same(8)).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         ScrollArea::vertical().max_height(120.0).id_salt("launcher_notes").show(ui, |ui| {
-                            ui.label(RichText::new(upd.notes.clone()).size(13.5));
+                            ui.label(super::lang::rich(upd.notes.clone()).size(13.5));
                         });
                     });
                 }
@@ -100,7 +100,7 @@ impl App {
                 }
             }
             if let Some(e) = err {
-                ui.label(RichText::new(e).color(theme::RED).size(14.0));
+                ui.label(super::lang::rich(e).color(theme::RED).size(14.0));
             }
         });
         ui.add_space(8.0);
@@ -116,38 +116,31 @@ impl App {
 impl App {
     /// The version picker of the "New install" form: default = newest, older versions with their date, "Show test versions" tick.
     /// Older versions are installed side by side as their own entry and stay on that version (no update nag).
-    pub fn version_picker(&mut self, ui: &mut Ui) {
+    pub fn version_picker(&mut self, ui: &mut Ui) -> bool {
         use crate::ui::state_net::VersionList;
-        let list = self.installable_versions();
-        let picked = self.picked_version();
-        let newest = crate::game_dl::default_pick(&list).map(|i| i.version.clone());
-        match self.version_list() {
+        self.load_versions(false);
+        let state = self.version_list();
+        match state {
             VersionList::Idle | VersionList::Loading => {
+                // The first lookup can start after tick() has already decided this frame is idle.
+                ui.ctx().request_repaint_after(std::time::Duration::from_millis(150));
                 ui.label(theme::muted("Looking up the available versions..."));
-            }
-            VersionList::Failed(m) => {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(m).color(theme::RED).size(14.0));
-                    if theme::button(ui, "Try again") {
-                        self.load_versions(true);
-                    }
-                });
-            }
-            VersionList::NotReleased => {
-                ui.label(theme::muted(&crate::ui::state_net::not_released_text(self.new_game_def())));
-            }
-            VersionList::Ready(_) if list.is_empty() => {
-                let g = self.new_game_def();
-                ui.label(theme::muted(&if g.id == "rac1" { "No downloadable version was found.".to_string() } else { crate::ui::state_net::not_released_text(g) }));
+                return false;
             }
             VersionList::Ready(_) => {
+                let list = self.installable_versions();
+                if list.is_empty() {
+                    return self.retry_versions(ui, "No downloadable version was found.");
+                }
+                let picked = self.picked_version();
+                let newest = crate::game_dl::default_pick(&list).map(|i| i.version.clone());
                 let text_of = |i: &crate::game_dl::Installable| {
-                    let mut t = format!("Version {}", i.version);
+                    let mut t = super::lang::tr(format!("Version {}", i.version));
                     if Some(&i.version) == newest.as_ref() {
-                        t.push_str(" (newest)");
+                        t.push_str(&super::lang::tr(" (newest)"));
                     }
                     if i.prerelease {
-                        t.push_str(" (test)");
+                        t.push_str(&super::lang::tr(" (test)"));
                     }
                     if !i.date.is_empty() {
                         t.push_str(&format!(" - {}", i.date));
@@ -165,10 +158,10 @@ impl App {
                             }
                         }
                     });
-                    combo.response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::ComboBox, true, "Game version"));
+                    combo.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, super::lang::tr("Game version")));
                 });
                 let mut show = self.net.show_test;
-                if ui.checkbox(&mut show, "Show test versions").changed() {
+                if !self.cfg.japanese && ui.checkbox(&mut show, super::lang::tr("Show test versions")).changed() {
                     self.net.show_test = show;
                 }
                 if let Some(c) = chosen {
@@ -177,8 +170,20 @@ impl App {
                 if picked.is_some() && picked != newest {
                     ui.label(theme::muted("An older version is installed next to your other installs and stays on that version. Your current install is not changed."));
                 }
+                true
             }
+            VersionList::NotReleased => self.retry_versions(ui, &super::state_net::not_released_text(self.new_game_def())),
+            VersionList::Failed(m) => self.retry_versions(ui, &m),
         }
+    }
+
+    fn retry_versions(&mut self, ui: &mut Ui, message: &str) -> bool {
+        ui.label(super::lang::rich(message).color(theme::ORANGE).size(14.0));
+        if theme::button(ui, "Try again") {
+            self.load_versions(true);
+            ui.ctx().request_repaint();
+        }
+        false
     }
 }
 

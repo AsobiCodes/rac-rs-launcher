@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct LauncherCfg {
+    pub japanese: bool,
     pub width: f32,
     pub height: f32,
     /// Id of the last game page ("rac1").
@@ -22,7 +23,7 @@ pub struct LauncherCfg {
 
 impl Default for LauncherCfg {
     fn default() -> Self {
-        LauncherCfg { width: 1000.0, height: 640.0, game: "rac1".into(), install: String::new(), tab: "play".into(), minimize_while_playing: false, last_iso_dir: String::new(), backup_before_update: true, use_system_toolchain: false }
+        LauncherCfg { japanese: false, width: 1000.0, height: 640.0, game: "rac1".into(), install: String::new(), tab: "play".into(), minimize_while_playing: false, last_iso_dir: String::new(), backup_before_update: true, use_system_toolchain: false }
     }
 }
 
@@ -37,6 +38,7 @@ impl LauncherCfg {
             let Some((k, v)) = l.trim_start_matches('\u{feff}').split_once('=') else { continue };
             let v = v.trim();
             match k.trim() {
+                "language" => c.japanese = v == "ja",
                 "width" => c.width = v.parse().ok().filter(|w: &f32| (600.0..=8000.0).contains(w)).unwrap_or(c.width),
                 "height" => c.height = v.parse().ok().filter(|h: &f32| (400.0..=6000.0).contains(h)).unwrap_or(c.height),
                 "game" if !v.is_empty() => c.game = v.to_string(),
@@ -65,6 +67,7 @@ impl LauncherCfg {
             if self.backup_before_update { "on" } else { "off" }
         );
         // only when on: a Windows launcher.cfg stays byte-identical to the old launcher's
+        if self.japanese { t.push_str("language=ja\n"); }
         if self.use_system_toolchain {
             t.push_str("use_system_toolchain=on\n");
         }
@@ -87,6 +90,7 @@ mod tests {
     #[test]
     fn round_trip_and_defaults() {
         let c = LauncherCfg {
+            japanese: true,
             width: 1111.0,
             height: 700.0,
             game: "rac2".into(),

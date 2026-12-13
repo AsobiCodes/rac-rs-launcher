@@ -111,7 +111,8 @@ pub const EXTRA_KEYS: &[ExtraKey] = &[
     ExtraKey { key: "cloudlook", values: &["planet", "fair"], default: "planet", unwritten: Some("planet") },
     // R&C 2 v0.3 (rac2 planet_sun.rs, build 103 W): world shadows. No line = objects / 0 / 75 / on.
     ExtraKey { key: "worldshadows", values: &["objects", "painted", "all", "off"], default: "objects", unwritten: Some("objects") },
-    ExtraKey { key: "worldshadowsize", values: &["0", "4", "8", "16", "32", "64"], default: "0", unwritten: Some("0") },
+    // b139 SB (RV138 A-m1): `auto` = no line (the game's own per-level cap, Siberius 15 m); `0` is written = no cap anywhere
+    ExtraKey { key: "worldshadowsize", values: &["auto", "0", "4", "8", "16", "32", "64"], default: "auto", unwritten: Some("auto") },
     ExtraKey { key: "worldshadowrise", values: &["35", "45", "55", "65", "75", "85"], default: "75", unwritten: Some("75") },
     ExtraKey { key: "worldshadowface", values: ON_OFF, default: "on", unwritten: Some("on") },
     // build 103_2 W6: a tie whose bottom is more than this many m above the eased camera height casts nothing; off = no overhead rule
@@ -119,6 +120,12 @@ pub const EXTRA_KEYS: &[ExtraKey] = &[
     // build 104 (engine detail_option.rs, R&C 1 v0.6, R&C 2 v0.3): Surface detail, no line = Detail + Bump. The game writes every value
     // (its row's `set_from_ui`), so the launcher's default is no line too (unwritten None, as `snow`).
     ExtraKey { key: "surfdetail", values: &["off", "detail", "bump"], default: "bump", unwritten: None },
+    // build 126 / 133 (engine wfx_option.rs, R&C 1 v0.7, R&C 2 v0.4): Weapon effects, no line = Enhanced (build 133); the game writes every value, so no line is the default.
+    ExtraKey { key: "weaponfx", values: &["original", "enhanced"], default: "enhanced", unwritten: None },
+    // build 133 (engine lava_option.rs, R&C 1 v0.7, R&C 2 v0.4): Lava, no line = Enhanced; the game writes every value, so no line is the default.
+    ExtraKey { key: "lavalook", values: &["original", "enhanced"], default: "enhanced", unwritten: None },
+    // build 133 (engine achievements/popup.rs, R&C 1 v0.7, R&C 2 v0.4): Achievement pop-ups, no line = on
+    ExtraKey { key: "achpopup", values: ON_OFF, default: "on", unwritten: Some("on") },
 ];
 
 /// The HUD scale slider (`hudscale=75..150` in steps of 5, no line = 100, the game removes the line at 100).
@@ -168,7 +175,12 @@ pub fn read(e: &ExtraKey, raw: Option<&str>) -> &'static str {
         // Snow & sand numbers (engine ground_tune.rs): the nearest listed step; `snowrange=auto` or a number below 16 = by level
         "snowdepth" | "snowrefill" | "meltrefill" | "cratersize" | "cratersettle" | "sandsettle" | "burstamount" | "burstcloud" => v.trim_end_matches(|c: char| c.is_ascii_alphabetic() || c == '%').trim().parse::<f64>().ok().filter(|n| n.is_finite()).and_then(|n| nearest(e.values, n.round().max(0.0) as u32)),
         // rac2 planet_sun.rs: size = the nearest cap above 0 (0 or not a number = no cap); rise clamps to 35..85 (not a number = 75); face is off only for 0 / off
-        "worldshadowsize" => Some(v.parse::<f64>().ok().filter(|n| n.is_finite() && *n > 0.0).and_then(|n| nearest(&e.values[1..], n.round().max(1.0) as u32)).unwrap_or("0")),
+        // a written line wins over the game's per-level cap: a number 0.. below 500 = the nearest cap (0 = no cap), else no cap
+        "worldshadowsize" if v == "auto" => Some("auto"),
+        "worldshadowsize" => match v.parse::<f64>().ok().filter(|n| n.is_finite() && *n > 0.0 && *n < 500.0) {
+            Some(n) => nearest(&e.values[2..], n.round().max(1.0) as u32),
+            None => Some("0"),
+        },
         "worldshadowrise" => v.parse::<f64>().ok().filter(|n| n.is_finite()).and_then(|n| nearest(e.values, n.clamp(35.0, 85.0).round() as u32)),
         "worldshadowface" if matches!(v.as_str(), "0" | "off") => Some("off"),
         // planet_sun.rs `roof_of`: off / none / no / false = no rule, a number clamps to 0..200 m (the nearest listed step), anything else = 2.5
@@ -187,8 +199,12 @@ pub fn read(e: &ExtraKey, raw: Option<&str>) -> &'static str {
             "2" | "on" => Some("bump"),
             _ => found(&v),
         },
+        // engine wfx_option.rs `parse` / lava_option.rs: original / 0 / off and enhanced / 1 / on; anything else = enhanced (the engines' default since build 133)
+        "weaponfx" | "lavalook" if matches!(v.as_str(), "0" | "off") => Some("original"),
+        "weaponfx" | "lavalook" if matches!(v.as_str(), "1" | "on") => Some("enhanced"),
         // rac2 modern_rows_aim.rs `option_on`: Off only for off / 0 / false, everything else On (hudshape needs no arm: the game reads only `ps2` as off-square, as `found` does)
-        "reticle" if matches!(v.as_str(), "0" | "false") => Some("off"),
+        "reticle" | "achpopup" if matches!(v.as_str(), "0" | "false") => Some("off"),
+        "achpopup" if matches!(v.as_str(), "1" | "true") => Some("on"),
         // these read On only for `on` (supporters, qspause, autogadget, wheelmouse) or Off only for `off` (underwater): the default covers the rest
         _ => found(&v),
     };
@@ -241,6 +257,17 @@ mod tests {
         assert_eq!([r("supporters", Some("yes")), r("supporters", Some(" On "))], ["off", "on"]);
         assert_eq!([r("wheelmouse", Some("1")), r("wheelmouse", Some("true")), r("wheelmouse", Some("no"))], ["on", "on", "off"]);
         assert_eq!([r("stickdz", Some("Small")), r("glyphs", Some("switch")), r("menustyle", Some("CLASSIC")), r("wrenchthrow", Some("moving"))], ["small", "switch", "classic", "moving"]);
+    }
+
+    #[test]
+    fn shadow_caster_size_no_cap_is_a_written_line() {
+        assert_eq!([r("worldshadowsize", None), r("worldshadowsize", Some("0")), r("worldshadowsize", Some("16")), r("worldshadowsize", Some("20")), r("worldshadowsize", Some("junk")), r("worldshadowsize", Some("9999"))], ["auto", "0", "16", "16", "0", "0"]);
+        let e = extra_key("worldshadowsize").unwrap();
+        let mut o = Options::new();
+        write(&mut o, e, "0");
+        assert_eq!(o.extra("worldshadowsize"), Some("0"), "No cap is written, so the game's Siberius cap does not apply");
+        write(&mut o, e, "auto");
+        assert_eq!(o.extra("worldshadowsize"), None, "Default writes no line");
     }
 
     #[test]
@@ -318,6 +345,12 @@ brightness=60
         assert_eq!(o.to_text(), "version=1\nscene_msaa=4x\n");
         write(&mut o, e, "upscaler_off");
         assert_eq!(o.to_text(), "version=1\n", "the default removes the line");
+    }
+
+    /// build 133: achpopup reads like the engine (achievements/popup.rs `parse`: on / 1 / true, off / 0 / false; no line or unknown = on).
+    #[test]
+    fn achpopup_reads_like_the_game() {
+        assert_eq!([r("achpopup", None), r("achpopup", Some("off")), r("achpopup", Some("0")), r("achpopup", Some("FALSE")), r("achpopup", Some("1")), r("achpopup", Some("x"))], ["on", "off", "off", "off", "on", "on"]);
     }
 
     /// N6 (build 62 review): hand-edited spellings read like the game (hud_layout.rs `square`: only `ps2` in any case turns the square

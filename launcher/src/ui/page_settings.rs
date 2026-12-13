@@ -6,7 +6,7 @@ use super::theme;
 use crate::gating;
 use crate::pcopts::Options;
 use crate::platform;
-use egui::{RichText, ScrollArea, Ui, Vec2};
+use egui::{ScrollArea, Ui, Vec2};
 
 /// Why the rows are greyed while the game runs (the game reads the options at start and writes its own back at exit).
 const LOCKED_NOTE: &str = "The game is running. Close the game to change settings.";
@@ -55,7 +55,7 @@ impl App {
                 self.profile_header(ui);
             }
             if let Some(n) = lock_note(self.read_only(), header) {
-                ui.label(RichText::new(n).color(theme::ORANGE).size(13.5));
+                ui.label(super::lang::rich(n).color(theme::ORANGE).size(13.5));
             }
             ui.add_space(6.0);
             if !self.is_rac2() {
@@ -84,7 +84,7 @@ impl App {
         ui.add_space(8.0);
         ui.label(theme::bold(title, 17.0).color(theme::ORANGE));
         if let Some(n) = note {
-            ui.label(RichText::new(n).color(theme::MUTED).size(13.0));
+            ui.label(super::lang::rich(n).color(theme::MUTED).size(13.0));
         }
         let dim = group == Group::Enhanced && note.is_some();
         let ro = self.read_only();
@@ -153,7 +153,7 @@ impl App {
             }
         };
         // an option this game version does not know yet: greyed, with the reason
-        let needs = gating::needs_text(&version, row.key);
+        let needs = gating::needs_text(&version, row.key).or_else(|| if self.is_rac2() && self.info.installed { gating::rac2_needs_text(&self.info.local_version, row.key) } else { None }); // [b134 F2] R&C 2 v0.3.0 knows no Weapon effects / Lava / Pop-ups row
         let known = needs.is_none();
         // a row the other options switch off for now (Upscale quality while the Upscaler is Off, ...): dimmed, still usable, with the reason
         let inactive = rows::inactive_note(&self.options, row.key).filter(|_| known);
@@ -161,9 +161,9 @@ impl App {
             ui.label(theme::bold(row.label, 15.5));
             ui.label(theme::muted(row.help));
             if let Some(n) = needs.as_ref().or(value_note.as_ref()) {
-                ui.label(RichText::new(n.clone()).color(theme::ORANGE).size(13.0));
+                ui.label(super::lang::rich(n.clone()).color(theme::ORANGE).size(13.0));
             } else if let Some(n) = inactive {
-                ui.label(RichText::new(n).color(theme::ORANGE).size(13.0));
+                ui.label(super::lang::rich(n).color(theme::ORANGE).size(13.0));
             }
         };
         if !known || inactive.is_some() {
@@ -217,7 +217,7 @@ impl App {
                 None if row.default.is_empty() => ("Game's own setting".to_string(), theme::MUTED),
                 None => (format!("Default ({}%)", row.default), theme::MUTED),
             };
-            ui.label(RichText::new(txt).color(col).size(14.0));
+            ui.label(super::lang::rich(txt).color(col).size(14.0));
             if cur.is_some() && theme::button(ui, "Use default") {
                 out = Some(None);
             }
@@ -269,7 +269,7 @@ impl App {
                 ui.label(theme::bold("Tools for building the game", 15.5));
                 let mut on = self.cfg.use_system_toolchain;
                 let label = "Use my system's Rust and Python (advanced; needs gcc, pkg-config and the libasound and libudev development packages)";
-                if ui.checkbox(&mut on, label).changed() {
+                if ui.checkbox(&mut on, super::lang::tr(label)).changed() {
                     self.cfg.use_system_toolchain = on;
                     self.save_cfg();
                 }

@@ -3,7 +3,7 @@ use super::state::{App, DiscState, Purpose, RunKind, Tab, View};
 use super::theme;
 use crate::games::GameDef;
 use crate::update::UpdateState;
-use egui::{RichText, ScrollArea, Ui, Vec2};
+use egui::{ScrollArea, Ui, Vec2};
 
 /// Windows lower than this (points) show Play above the update banner; the smallest window is 580 points high, a default one 640.
 const SHORT_PAGE_H: f32 = 600.0;
@@ -92,7 +92,7 @@ impl App {
                 if let Some(m) = this.play_error.clone() {
                     theme::card_colored(ui, theme::RED, |ui| {
                         ui.set_width(ui.available_width());
-                        ui.label(RichText::new(m).color(theme::TEXT));
+                        ui.label(super::lang::rich(m).color(theme::TEXT));
                     });
                 }
                 this.iso_missing_note(ui);
@@ -118,7 +118,7 @@ impl App {
             }
         });
         if running {
-            ui.label(RichText::new("The game is running. Close its window to play again from here.").color(theme::GREEN).size(13.5));
+            ui.label(super::lang::rich("The game is running. Close its window to play again from here.").color(theme::GREEN).size(13.5));
         }
     }
 
@@ -141,7 +141,7 @@ impl App {
         if self.info.iso.is_some() && !self.info.iso_exists {
             theme::card_colored(ui, theme::RED, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(RichText::new("Your disc image was not found where it was during setup.").color(theme::RED));
+                ui.label(super::lang::rich("Your disc image was not found where it was during setup.").color(theme::RED));
                 ui.label(theme::muted("Use Repair / rebuild (Settings, Advanced) to pick it again."));
                 if !self.is_backup() && theme::button(ui, "Repair / rebuild...") {
                     self.goto_repair();
@@ -167,7 +167,7 @@ impl App {
             let line = |ui: &mut Ui, k: &str, v: String| {
                 ui.horizontal(|ui| {
                     ui.add_sized([110.0, 18.0], egui::Label::new(theme::muted(k)));
-                    ui.label(RichText::new(v).size(14.0));
+                    ui.label(super::lang::rich(v).size(14.0));
                 });
             };
             if !self.profile_id.is_empty() {
@@ -202,9 +202,9 @@ impl App {
         ui.add_space(4.0);
         ui.horizontal_wrapped(|ui| {
             ui.label(theme::muted("Report a problem:"));
-            ui.hyperlink_to("RAC-RS 1", crate::play::ISSUES_RAC1).on_hover_text("Ratchet & Clank 1 (github.com/AsobiCodes/rac-rs)");
+            ui.hyperlink_to("RAC-RS 1", if self.root.join("JP_RELEASE").is_file() { "https://github.com/AsobiCodes/rac-rs-jp/issues" } else { crate::play::ISSUES_RAC1 });
             ui.label(theme::muted("or"));
-            ui.hyperlink_to("RAC-RS 2", crate::play::ISSUES_RAC2).on_hover_text("Ratchet & Clank 2 (github.com/AsobiCodes/rac-rs2)");
+            ui.hyperlink_to("RAC-RS 2", if self.root.join("JP_RELEASE").is_file() { "https://github.com/AsobiCodes/rac-rs2-jp/issues" } else { crate::play::ISSUES_RAC2 });
         });
         ui.label(theme::muted(crate::play::saves_hint(self.rac1().id)));
         ui.label(theme::muted(crate::play::LOG_HINT));
@@ -273,7 +273,7 @@ impl App {
                     egui::Frame::new().fill(theme::BG).corner_radius(egui::CornerRadius::same(8)).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         ScrollArea::vertical().max_height(130.0).id_salt("changes").show(ui, |ui| {
-                            ui.label(RichText::new(offer.changes.clone()).size(13.5));
+                            ui.label(super::lang::rich(offer.changes.clone()).size(13.5));
                         });
                     });
                 }
@@ -303,11 +303,11 @@ impl App {
                 } else {
                     format!("Pick the .iso image of your own {title} disc ({which}). The game is built from it on this PC.")
                 };
-                ui.label(RichText::new(intro).color(theme::TEXT).size(14.5));
+                ui.label(super::lang::rich(intro).color(theme::TEXT).size(14.5));
                 this.disc_picker(ui);
                 if !repair {
                     ui.add_space(2.0);
-                    ui.checkbox(&mut this.shortcut_wanted, if cfg!(windows) { "Create a desktop shortcut" } else { "Add the launcher to the applications menu" });
+                    ui.checkbox(&mut this.shortcut_wanted, super::lang::tr(if cfg!(windows) { "Create a desktop shortcut" } else { "Add the launcher to the applications menu" }));
                     this.steam_tick(ui);
                 }
                 ui.label(theme::muted(&format!("Needs about {} GB of free disk space and an internet connection (once).", crate::library::NEEDED_GB)));
@@ -329,7 +329,7 @@ impl App {
         ui.add_space(4.0);
         ui.horizontal(|ui| {
             let w = (ui.available_width() - 110.0).max(120.0);
-            let r = ui.add(egui::TextEdit::singleline(&mut self.disc_text).hint_text("Path of your .iso file").desired_width(w).margin(egui::Margin::symmetric(10, 8)));
+            let r = ui.add(egui::TextEdit::singleline(&mut self.disc_text).hint_text(super::lang::tr("Path of your .iso file")).desired_width(w).margin(egui::Margin::symmetric(10, 8)));
             if r.changed() {
                 self.disc_text_changed();
             }
@@ -346,10 +346,10 @@ impl App {
                 ui.label(theme::muted(format!("Checking the disc image ... {p}%")));
             }
             DiscState::Ok(d) => {
-                ui.label(RichText::new(format!("Disc OK: {}, {}.", self.rac1().title, d.name)).color(theme::GREEN).size(14.5));
+                ui.label(super::lang::rich(format!("Disc OK: {}, {}.", self.rac1().title, d.name)).color(theme::GREEN).size(14.5));
             }
             DiscState::Bad(m) => {
-                ui.label(RichText::new(m).color(theme::RED).size(14.0));
+                ui.label(super::lang::rich(m).color(theme::RED).size(14.0));
             }
         }
         ui.label(theme::muted("Your disc image is only read. Nothing is uploaded."));

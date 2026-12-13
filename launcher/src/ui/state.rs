@@ -488,13 +488,15 @@ impl App {
             Purpose::Iso => Some(PathBuf::from(&self.cfg.last_iso_dir)).filter(|p| !self.cfg.last_iso_dir.is_empty() && p.is_dir()),
             _ => platform::known_folder(platform::Known::Documents),
         };
-        let ask = match purpose {
+        let mut ask = match purpose {
             Purpose::Iso => Ask::file(&format!("Pick your {} disc image ({})", self.rac1().title, crate::discs::disc_versions(&self.disc_game())), &[("Disc image (*.iso)", &["iso"]), ("All files", &["*"])], start_dir),
             Purpose::ModZip => Ask::file("Pick a mod or texture pack (.zip)", &[("Zip file (*.zip)", &["zip"])], start_dir),
             Purpose::ModFolder => Ask::folder("Pick the folder of a mod or texture pack", start_dir),
             Purpose::AddInstall => Ask::folder(&format!("Pick the folder of your RAC-RS game (it holds VERSION and {})", library::SETUP_SCRIPT), start_dir),
             Purpose::NewInstall => Ask::folder("Pick the folder for the game", start_dir),
         };
+        ask.title = super::lang::tr(ask.title);
+        for (name, _) in &mut ask.filters { *name = super::lang::tr(name.as_str()); }
         let (tx, rx) = channel();
         std::thread::spawn(move || {
             let _ = tx.send(picker::pick(&ask));
@@ -886,10 +888,14 @@ mod tests {
         let (app, dir) = disc_app(Some("0.2.0"));
         assert_eq!(app.disc_game().discs.len(), 2);
         let _ = std::fs::remove_dir_all(&dir);
-        // no VERSION at all (a hand-made folder): both discs
+        // [JP] the Japanese release and newer: PAL, USA and Japan
+        let (app, dir) = disc_app(Some(crate::games::RAC2_JP_SINCE));
+        assert_eq!(app.disc_game().discs.len(), 3);
+        let _ = std::fs::remove_dir_all(&dir);
+        // no VERSION at all (a hand-made folder): every disc of the table (PAL, USA, Japan)
         let (mut app, dir) = disc_app(None);
         assert!(!app.info.has_version);
-        assert_eq!(app.disc_game().discs.len(), 2);
+        assert_eq!(app.disc_game().discs.len(), 3);
         // [b102 review A m1] the option gate of an R&C 1 folder: no game + no VERSION = new (99.0.0); installed + no VERSION = 0.1.0
         app.library.entries[0].game = "rac1".to_string();
         app.info.installed = false;

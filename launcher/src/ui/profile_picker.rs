@@ -3,7 +3,7 @@
 use super::state::App;
 use super::state_lib::EditKind;
 use super::theme;
-use egui::{Align2, Area, Color32, CornerRadius, FontId, Frame, Id, Margin, Order, Pos2, RichText, Sense, Stroke, Ui, Vec2, WidgetInfo};
+use egui::{Align2, Area, Color32, CornerRadius, FontId, Frame, Id, Margin, Order, Pos2, Sense, Stroke, Ui, Vec2, WidgetInfo};
 
 const POPUP_W: f32 = 320.0;
 
@@ -35,10 +35,10 @@ impl App {
         p.rect(rect, CornerRadius::same(12), fill, Stroke::new(1.0, if open { theme::ORANGE } else { theme::LINE }), egui::StrokeKind::Inside);
         let text_col = if enabled { theme::TEXT } else { theme::MUTED };
         if big {
-            p.text(rect.left_top() + Vec2::new(16.0, 14.0), Align2::LEFT_TOP, "PROFILE", FontId::proportional(11.5), theme::MUTED);
+            p.text(rect.left_top() + Vec2::new(16.0, 14.0), Align2::LEFT_TOP, super::lang::tr("PROFILE"), FontId::proportional(11.5), theme::MUTED);
             p.text(rect.left_top() + Vec2::new(16.0, 33.0), Align2::LEFT_TOP, ellipsis(&name, 20), FontId::new(18.0, theme::bold_family()), text_col);
         } else {
-            p.text(rect.left_center() + Vec2::new(14.0, 0.0), Align2::LEFT_CENTER, format!("Profile: {}", ellipsis(&name, 22)), FontId::new(14.5, theme::bold_family()), text_col);
+            p.text(rect.left_center() + Vec2::new(14.0, 0.0), Align2::LEFT_CENTER, super::lang::tr(format!("Profile: {}", ellipsis(&name, 22))), FontId::new(14.5, theme::bold_family()), text_col);
         }
         chevron(ui, Pos2::new(rect.right() - 18.0, rect.center().y), if enabled { theme::ORANGE } else { theme::MUTED });
         if enabled && resp.hovered() {
@@ -72,7 +72,7 @@ impl App {
         let out = Area::new(Id::new("profile_popup")).order(Order::Foreground).fixed_pos(pos).show(ctx, |ui| {
             Frame::new().fill(theme::CARD_HI).stroke(Stroke::new(1.0, theme::ORANGE)).corner_radius(CornerRadius::same(12)).inner_margin(Margin::same(12)).show(ui, |ui| {
                 ui.set_width(POPUP_W - 24.0);
-                ui.label(RichText::new("PROFILES").size(11.5).color(theme::MUTED).strong());
+                ui.label(super::lang::rich("PROFILES").size(11.5).color(theme::MUTED).strong());
                 ui.add_space(2.0);
                 let list = self.profile_list.clone();
                 for p in &list {
@@ -145,7 +145,7 @@ impl App {
                     _ => "Rename this profile",
                 };
                 ui.label(theme::bold(title, 14.0));
-                let r = ui.add(egui::TextEdit::singleline(&mut edit.text).hint_text("Profile name").desired_width(ui.available_width()).margin(Margin::symmetric(10, 7)));
+                let r = ui.add(egui::TextEdit::singleline(&mut edit.text).hint_text(super::lang::tr("Profile name")).desired_width(ui.available_width()).margin(Margin::symmetric(10, 7)));
                 r.widget_info(|| WidgetInfo::text_edit(true, "", "", "Profile name"));
                 if !r.has_focus() && !r.lost_focus() {
                     r.request_focus();
@@ -164,7 +164,7 @@ impl App {
             }
         }
         if let Some(e) = &self.profile_ui.error {
-            ui.label(RichText::new(e.clone()).color(theme::RED).size(13.5));
+            ui.label(super::lang::rich(e.clone()).color(theme::RED).size(13.5));
         }
     }
 
@@ -173,7 +173,7 @@ impl App {
         ui.horizontal(|ui| {
             self.profile_picker(ui, false, 250.0);
             if self.read_only() {
-                ui.label(RichText::new("The game is running: settings and mods can be changed after you close it.").color(theme::ORANGE).size(13.5));
+                ui.label(super::lang::rich("The game is running: settings and mods can be changed after you close it.").color(theme::ORANGE).size(13.5));
             } else {
                 ui.label(theme::muted("These changes belong to this profile."));
             }
@@ -204,7 +204,7 @@ fn profile_row(ui: &mut Ui, selected: bool, name: &str, sub: &str) -> bool {
         p.circle_filled(Pos2::new(rect.left() + 16.0, rect.center().y), 3.5, theme::ORANGE);
     }
     p.text(rect.left_top() + Vec2::new(34.0, 5.0), Align2::LEFT_TOP, ellipsis(name, 26), FontId::new(15.0, theme::bold_family()), theme::TEXT);
-    p.text(rect.left_top() + Vec2::new(34.0, 24.0), Align2::LEFT_TOP, sub, FontId::proportional(12.0), theme::MUTED);
+    p.text(rect.left_top() + Vec2::new(34.0, 24.0), Align2::LEFT_TOP, super::lang::tr(sub), FontId::proportional(12.0), theme::MUTED);
     if resp.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }

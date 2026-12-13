@@ -23,11 +23,11 @@ pub fn bold_family() -> FontFamily {
 }
 
 pub fn bold(text: impl Into<String>, size: f32) -> RichText {
-    RichText::new(text).font(FontId::new(size, bold_family())).color(TEXT)
+    super::lang::rich(text).font(FontId::new(size, bold_family())).color(TEXT)
 }
 
 pub fn muted(text: impl Into<String>) -> RichText {
-    RichText::new(text).color(MUTED).size(13.5)
+    super::lang::rich(text).color(MUTED).size(13.5)
 }
 
 fn load_font(name: &str) -> Option<egui::FontData> {
@@ -51,6 +51,8 @@ pub fn install_fonts(ctx: &egui::Context) {
     }
     bold_list.extend(fonts.families.get(&FontFamily::Proportional).cloned().unwrap_or_default());
     fonts.families.insert(bold_family(), bold_list);
+    fonts.font_data.insert("noto-jp".into(), std::sync::Arc::new(egui::FontData::from_static(include_bytes!("../../NotoSansJP-VF.ttf"))));
+    for list in fonts.families.values_mut() { list.push("noto-jp".into()); }
     ctx.set_fonts(fonts);
 }
 
@@ -103,9 +105,10 @@ pub fn apply(ctx: &egui::Context) {
 
 /// The big orange button. Returns the click.
 pub fn primary_button(ui: &mut Ui, text: &str, size: Vec2, enabled: bool) -> bool {
+    let text = super::lang::tr(text);
     let (rect, resp) = ui.allocate_exact_size(size, if enabled { Sense::click() } else { Sense::hover() });
     // a screen reader (and the UI tests) find the big button by its text
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, text));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, &text));
     let fill = if !enabled {
         Color32::from_rgb(0x3A, 0x30, 0x27)
     } else if resp.is_pointer_button_down_on() {
@@ -132,16 +135,16 @@ pub fn primary_button(ui: &mut Ui, text: &str, size: Vec2, enabled: bool) -> boo
 
 /// A quiet button (dark, blue edge on hover).
 pub fn button(ui: &mut Ui, text: &str) -> bool {
-    ui.add(egui::Button::new(RichText::new(text).size(14.5))).clicked()
+    ui.add(egui::Button::new(super::lang::rich(text).size(14.5))).clicked()
 }
 
 pub fn button_enabled(ui: &mut Ui, text: &str, enabled: bool) -> bool {
-    ui.add_enabled(enabled, egui::Button::new(RichText::new(text).size(14.5))).clicked()
+    ui.add_enabled(enabled, egui::Button::new(super::lang::rich(text).size(14.5))).clicked()
 }
 
 /// A link-like text button.
 pub fn link(ui: &mut Ui, text: &str) -> bool {
-    let r = ui.add(egui::Label::new(RichText::new(text).color(BLUE).size(14.0)).sense(Sense::click()));
+    let r = ui.add(egui::Label::new(super::lang::rich(text).color(BLUE).size(14.0)).sense(Sense::click()));
     if r.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
@@ -158,7 +161,7 @@ pub fn card_colored<R>(ui: &mut Ui, edge: Color32, add: impl FnOnce(&mut Ui) -> 
 
 /// A small rounded label ("Coming soon", "Texture pack", "Update").
 pub fn chip(ui: &mut Ui, text: &str, color: Color32) {
-    let galley = ui.painter().layout_no_wrap(text.to_string(), FontId::new(12.0, bold_family()), color);
+    let galley = ui.painter().layout_no_wrap(super::lang::tr(text), FontId::new(12.0, bold_family()), color);
     let size = galley.size() + Vec2::new(16.0, 6.0);
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
     ui.painter().rect_filled(rect, CornerRadius::same(10), Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 38));
@@ -199,7 +202,7 @@ fn seg_font(on: bool) -> FontId {
 
 /// Width a segmented control needs.
 pub fn segmented_width(ui: &Ui, labels: &[&str]) -> f32 {
-    labels.iter().map(|l| (ui.painter().layout_no_wrap(l.to_string(), seg_font(true), TEXT).size().x + 24.0).max(54.0)).sum::<f32>() + 3.0 * labels.len().saturating_sub(1) as f32
+    labels.iter().map(|l| (ui.painter().layout_no_wrap(super::lang::tr(*l), seg_font(true), TEXT).size().x + 24.0).max(54.0)).sum::<f32>() + 3.0 * labels.len().saturating_sub(1) as f32
 }
 
 /// A row of exclusive choices drawn as one segmented control (one widget, so it can be right-aligned). `selected` = the current choice.
@@ -217,11 +220,11 @@ pub fn segmented_gated(ui: &mut Ui, id: &str, name: &str, labels: &[&str], selec
     for (i, l) in labels.iter().enumerate() {
         let on = selected == Some(i);
         let off = locked.get(i).copied().unwrap_or(false);
-        let w = (ui.painter().layout_no_wrap(l.to_string(), seg_font(true), TEXT).size().x + 24.0).max(54.0);
+        let w = (ui.painter().layout_no_wrap(super::lang::tr(*l), seg_font(true), TEXT).size().x + 24.0).max(54.0);
         let rect = egui::Rect::from_min_size(egui::pos2(x, outer.top()), Vec2::new(w, 30.0));
         x += w + 3.0;
         let resp = ui.interact(rect, ui.scope_id().with((id, i)), if off { Sense::hover() } else { Sense::click() });
-        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, !off, on, format!("{name}: {l}")));
+        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, !off, on, format!("{}: {}", super::lang::tr(name), super::lang::tr(*l))));
         let (fill, col) = if off {
             (Color32::from_rgb(0x1B, 0x21, 0x2B), Color32::from_rgb(0x58, 0x61, 0x70))
         } else if on {
@@ -232,7 +235,7 @@ pub fn segmented_gated(ui: &mut Ui, id: &str, name: &str, labels: &[&str], selec
             (Color32::from_rgb(0x22, 0x2A, 0x37), MUTED)
         };
         ui.painter().rect_filled(rect, CornerRadius::same(7), fill);
-        ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, l, seg_font(on && !off), col);
+        ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, super::lang::tr(*l), seg_font(on && !off), col);
         if off && on {
             // the file says this value but this game version ignores it: a thin outline instead of the orange fill
             ui.painter().rect_stroke(rect, CornerRadius::same(7), egui::Stroke::new(1.0, ORANGE.gamma_multiply(0.6)), egui::StrokeKind::Inside);
@@ -251,7 +254,7 @@ pub fn segmented_gated(ui: &mut Ui, id: &str, name: &str, labels: &[&str], selec
 pub fn switch(ui: &mut Ui, on: bool, enabled: bool, name: &str) -> bool {
     let size = Vec2::new(44.0, 24.0);
     let (rect, resp) = ui.allocate_exact_size(size, if enabled { Sense::click() } else { Sense::hover() });
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, enabled, on, name));
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, enabled, on, super::lang::tr(name)));
     let t = ui.ctx().animate_bool_responsive(resp.id, on);
     let track = if !enabled {
         Color32::from_rgb(0x2A, 0x30, 0x3B)
@@ -285,6 +288,6 @@ pub fn icon_button(ui: &mut Ui, icon: Icon, enabled: bool, tip: &str) -> bool {
         Icon::Down => vec![egui::pos2(c.x - s, c.y - s * 0.6), egui::pos2(c.x + s, c.y - s * 0.6), egui::pos2(c.x, c.y + s * 0.7)],
     };
     ui.painter().add(egui::Shape::convex_polygon(pts, col, Stroke::NONE));
-    resp.clone().on_hover_text(tip);
+    resp.clone().on_hover_text(super::lang::tr(tip));
     enabled && resp.clicked()
 }

@@ -6,6 +6,17 @@ A small desktop app (Rust, egui) that installs, updates, configures and starts t
 The game itself (download, changelog, bug reports): https://github.com/AsobiCodes/rac-rs
 Project site: https://asobicodes.dev
 
+## Language / 言語
+
+Choose **English** or **日本語** at the top left. The launcher remembers the choice. For a new installation, Japanese selects the Japanese release of [RAC-RS](https://github.com/AsobiCodes/rac-rs-jp) or [RAC-RS 2](https://github.com/AsobiCodes/rac-rs2-jp). Existing installations continue to receive updates from their original repository. The game's own language and your disc region are separate.
+
+左上の英国旗（English）または日本国旗（日本語）をクリックすると表示言語が切り替わります。選択は次回も保持されます。日本語で新規インストールすると日本語版を取得します。導入済みのゲームの更新元やゲーム内の言語設定は変わりません。ディスクの地域も別に判定します。
+
+| Game / ゲーム | PAL / 欧州 | USA / 北米 | Japan / 日本 |
+|---|---|---|---|
+| R&C 1 | SCES-50916 v1.00 | SCUS-97199 v1.00 | SCPS-15037 v1.02 (RAC-RS 0.7.0+) |
+| R&C 2 | SCES-51607 v1.00 | SCUS-97268 v2.00 (RAC-RS 2 0.2.0+) | SCPS-15056 v1.00 (RAC-RS 2 0.4.0+) |
+
 ## Download
 Windows: get `rac-rs-launcher-windows-x64.exe` from the [Releases](../../releases) page (the release shows its SHA-256) and double-click it.
 Linux (x86-64): get `rac-rs-launcher-linux-x64.tar.gz` from the same [Releases](../../releases) page. Open it with your file manager (double-click, or right-click > Extract Here), open the new `rac-rs-launcher` folder and double-click the program `rac-rs-launcher` in it. The archive keeps the "run" permission that a plain download loses, so nothing else has to be set up; `README-first-steps.txt` in the folder repeats these steps and lists what to do if a file manager still refuses to run it (tick "Allow executing file as program" in the file's Permissions, or `chmod +x rac-rs-launcher` in a terminal). The install page asks for your disc image and builds the game with the game's own `setup.sh`; no programming tools and no sudo are needed. The first install puts a copy of the launcher in `~/.local/share/rac-rs-launcher` and an entry "Ratchet & Clank (rac-rs)" in your applications menu, so you can delete the download afterwards. Before Play the launcher checks the system libraries the game opens and, if one is missing, shows the exact install line for your distribution. Needs game version 0.4.1 or newer. The bare program `rac-rs-launcher-linux-x64` is on the release page too: older launchers update themselves from it; you do not need it. Linux support is new, so please report what you find.
@@ -13,7 +24,7 @@ The launcher checks for a new launcher and a new game version and asks before it
 
 ## Install a game
 1. Library, "New install": pick a folder and a game version (default: the newest; older ones from 0.2.1 are installed side by side and stay on that version).
-2. The launcher downloads the release from GitHub (checksum checked), then asks for your disc image (.iso, PAL or USA v1.00) and builds the game (about 15 minutes, once).
+2. The launcher downloads the release from GitHub (checksum checked), then asks for your disc image (.iso, see the table above) and builds the game (about 15 minutes, once).
 3. Play.
 
 ## Updating and backups

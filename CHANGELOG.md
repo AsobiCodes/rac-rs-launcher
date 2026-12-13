@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.11
+
+- Switch between English and Japanese with the flags above the game list. The launcher remembers the selection. It includes Noto Sans JP for Japanese text.
+- Install Japanese releases of both games. Changing the launcher language leaves the update source of an existing installation intact.
+- Recognize Japanese discs for R&C 1 v0.7.0 and R&C 2 v0.4.0 and newer. Earlier releases show only the discs they support.
+- Enabling unified Arsenal Mastery disables its legacy version in the same profile and vice versa. Unified Mastery replaces the legacy download offer on current releases.
+
 ## v0.1.10
 - New **Menu style** row for the games that have it (RAC-RS 0.6.0 and newer, RAC-RS 2 0.3.0 and newer): Modern 2.0 (the new default), Modern 1.0 (the look of the older versions), Original or Classic. A second row, **Weapon grid** (Honeycomb or Cards), sets how the weapons page is laid out. Older game versions do not show these rows. A folder with no game in it yet counts as a new version, and an installed folder without a VERSION file counts as 0.1.0.
 - New **Snow & sand** rows for both games (game versions with the feature): the main row, and the finer ones: snow depth, how fast trenches and melted spots fill back, melt speed, craters, crater size and lifetime, tracks from walking enemies, puffs, how far and how much a blast throws, clouds, reach, and the sand crater collision. The Graphics presets set Snow & sand together with the other Graphics rows.

@@ -14,7 +14,7 @@ use crate::mods::loader;
 use crate::mods::loader_update::{self as lu, Offer, Verdict};
 use crate::platform;
 use crate::releases::{self, ReleaseSource, Transfer};
-use egui::{RichText, Ui};
+use egui::{Ui};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
@@ -322,7 +322,7 @@ impl App {
                     ui.label(theme::muted(t));
                 }
                 Line::Orange(t) => {
-                    ui.label(RichText::new(t).color(theme::ORANGE).size(13.0));
+                    ui.label(super::lang::rich(t).color(theme::ORANGE).size(13.0));
                 }
                 Line::None => {}
             }

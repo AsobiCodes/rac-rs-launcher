@@ -75,7 +75,7 @@ impl App {
     /// The tick on the install page (Linux only).
     pub fn steam_tick(&mut self, ui: &mut Ui) {
         if self.steam.shown {
-            ui.checkbox(&mut self.steam.wanted, "Add the game to Steam (for the Steam Deck; Steam must be closed)");
+            ui.checkbox(&mut self.steam.wanted, super::lang::tr("Add the game to Steam (for the Steam Deck; Steam must be closed)"));
         }
     }
 

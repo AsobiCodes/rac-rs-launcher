@@ -50,8 +50,8 @@ fn nav_item(ui: &mut Ui, selected: bool, title: &str, sub: &str, dot: Option<Col
         p.rect_filled(rect, r, theme::CARD);
     }
     let col = if selected { theme::TEXT } else { Color32::from_rgb(0xC4, 0xCB, 0xD8) };
-    p.text(rect.left_top() + Vec2::new(18.0, 11.0), Align2::LEFT_TOP, title, FontId::new(15.5, theme::bold_family()), col);
-    p.text(rect.left_top() + Vec2::new(18.0, 31.0), Align2::LEFT_TOP, sub, FontId::proportional(12.5), theme::MUTED);
+    p.text(rect.left_top() + Vec2::new(18.0, 11.0), Align2::LEFT_TOP, super::lang::tr(title), FontId::new(15.5, theme::bold_family()), col);
+    p.text(rect.left_top() + Vec2::new(18.0, 31.0), Align2::LEFT_TOP, super::lang::tr(sub), FontId::proportional(12.5), theme::MUTED);
     if let Some(c) = dot {
         p.circle_filled(egui::pos2(rect.right() - 16.0, rect.center().y), 4.5, c);
     }
@@ -64,11 +64,11 @@ fn nav_item(ui: &mut Ui, selected: bool, title: &str, sub: &str, dot: Option<Col
 /// A small "Support the project" link with a painted heart (a Ko-fi page). It opens the browser only on a click.
 pub fn support_link(ui: &mut Ui) {
     let font = FontId::proportional(13.0);
-    let label = "Support the project";
+    let label = super::lang::tr("Support the project");
     let galley = ui.painter().layout_no_wrap(label.to_string(), font, theme::MUTED);
     let size = Vec2::new(14.0 + 7.0 + galley.size().x, 18.0);
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Link, true, label));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Link, true, &label));
     let hot = resp.hovered() || resp.has_focus();
     let p = ui.painter();
     let o = rect.left_top() + Vec2::new(0.0, (size.y - 12.0) / 2.0);
@@ -118,9 +118,9 @@ impl App {
             ui.label(theme::bold("RAC", 25.0).color(theme::ORANGE));
             ui.label(theme::bold("-RS", 25.0).color(theme::BLUE));
         });
-        ui.label(theme::muted("Launcher"));
-        ui.add_space(22.0);
-        ui.label(egui::RichText::new("GAMES").size(11.5).color(theme::MUTED).strong());
+        super::lang::flags(self, ui);
+        ui.add_space(4.0);
+        ui.label(super::lang::rich("GAMES").size(11.5).color(theme::MUTED).strong());
         ui.add_space(4.0);
         for g in games::visible_games() {
             if !g.supported {

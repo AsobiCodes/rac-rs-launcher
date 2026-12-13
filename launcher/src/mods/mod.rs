@@ -382,6 +382,9 @@ impl ModStore {
             if let Some(why) = e.cannot_enable(game_id) {
                 return Err(why);
             }
+            if matches!(id, "arsenal-mastery" | "arsenal-mastery-2016") {
+                self.active.retain(|a| a == id || !matches!(a.as_str(), "arsenal-mastery" | "arsenal-mastery-2016"));
+            }
             if !self.is_enabled(id) {
                 self.active.insert(0, id.to_string());
             }
@@ -597,6 +600,21 @@ mod tests {
         let d = dir.join(folder);
         std::fs::create_dir_all(&d).unwrap();
         std::fs::write(d.join(script::FILE), text).unwrap();
+    }
+
+    #[test]
+    fn unified_and_legacy_mastery_are_exclusive() {
+        let d = scratch("mastery_exclusive");
+        let unified = "arsenal-mastery-2016";
+        let old = "arsenal-mastery";
+        write_script(&d, old, ARSENAL);
+        write_script(&d, unified, &ARSENAL.replace(old, unified));
+        let mut store = ModStore::load(&d);
+        for id in [old, unified, old] {
+            store.set_enabled(id, true, "rac1").unwrap();
+            assert_eq!(store.active, vec![id]);
+        }
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     const ARSENAL: &str = include_str!("../../tests/data/arsenal-mastery.omni-mod.json");

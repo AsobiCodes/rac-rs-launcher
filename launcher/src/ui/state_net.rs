@@ -51,6 +51,8 @@ pub struct Net {
     /// `set_new_game` puts in a new slot, so a list thread still running for the previous game writes into the old one, which nobody
     /// reads (review RVX1-3: it used to overwrite the new game's list).
     pub versions: Arc<Mutex<VersionList>>,
+    #[cfg(test)]
+    list_requests: usize,
     /// "Show test versions" tick of the picker.
     pub show_test: bool,
     /// The version picked for a new install (None = the newest).
@@ -77,6 +79,8 @@ impl Net {
             notes_open: false,
             pin_after: false,
             versions: Arc::new(Mutex::new(VersionList::Idle)),
+            #[cfg(test)]
+            list_requests: 0,
             show_test: false,
             pick: None,
             dry_restart: std::env::var("RAC_LAUNCHER_DRY_RESTART").map(|v| v == "1").unwrap_or(false),
@@ -99,14 +103,14 @@ impl App {
 
     /// The game of the "New install" form.
     pub fn new_game_def(&self) -> &'static crate::games::GameDef {
-        crate::games::game_by_id(self.net.new_game).unwrap_or(&crate::games::GAMES[0])
+        crate::games::edition(crate::games::game_by_id(self.net.new_game).unwrap_or(&crate::games::GAMES[0]), self.cfg.japanese)
     }
 
     /// Where the zip of `game` comes from: its own repo; a test folder (flag or env) stands in for every game.
     pub fn game_source(&self, game: &crate::games::GameDef) -> ReleaseSource {
         match &self.net.game_src {
             ReleaseSource::Folder(_) => self.net.game_src.clone(),
-            _ if game.id == "rac1" => self.net.game_src.clone(),
+            _ if game.repo == releases::GAME_REPO => self.net.game_src.clone(),
             _ => ReleaseSource::github(game.repo),
         }
     }
@@ -144,11 +148,13 @@ impl App {
     pub fn load_versions(&mut self, force: bool) {
         {
             let Ok(mut g) = self.net.versions.lock() else { return };
-            if matches!(*g, VersionList::Loading | VersionList::Ready(_)) && !force {
+            if matches!(*g, VersionList::Loading) || (!force && !matches!(*g, VersionList::Idle)) {
                 return;
             }
             *g = VersionList::Loading;
         }
+        #[cfg(test)]
+        { self.net.list_requests += 1; }
         let (src, slot) = (self.game_source(self.new_game_def()), self.net.versions.clone());
         std::thread::spawn(move || {
             let r = match src.list() {
@@ -285,11 +291,12 @@ impl App {
         }
     }
 
-    /// Part of `tick`: results of the two network jobs. True while one runs.
+    /// Keep polling while any network job is running, including a new-install version lookup.
     pub fn poll_net(&mut self) -> bool {
         self.poll_game_dl();
         self.poll_self_apply();
         self.net.game_dl.is_some() || self.net.self_apply.is_some() || matches!(self.self_state(), SelfState::Checking)
+            || self.net.versions.lock().is_ok_and(|v| matches!(*v, VersionList::Loading))
     }
 }
 
@@ -503,6 +510,79 @@ mod tests {
         zip.into_inner()
     }
 
+    #[test]
+    fn japanese_download_marks_both_games_and_keeps_zip_prefix() {
+        for (id, repo, prefix, ver) in [("rac1", "rac-rs-jp", "rac-rs", "0.7.0"), ("rac2", "rac-rs2-jp", "rac-rs2", "0.4.0")] {
+            let home = scratch(&format!("ja-{id}"));
+            let rel = home.join("source");
+            let dest = home.join("game");
+            let mut app = App::new(home.join("data"), None);
+            app.cfg.japanese = true;
+            app.set_new_game(id);
+            app.net.game_src = ReleaseSource::github(releases::GAME_REPO);
+            assert!(matches!(app.game_source(app.new_game_def()), ReleaseSource::GitHub { repo: r, .. } if r == repo));
+            let zip = game_zip(prefix, ver, &format!("$Game = '{id}'"));
+            releases::write_test_release(&rel, &format!("v{ver}"), "", &[(&format!("{prefix}-{ver}.zip"), &zip)], &good);
+            app.net.game_src = ReleaseSource::Folder(rel);
+            app.start_game_download(dest.clone(), None).unwrap();
+            app.cfg.japanese = false;
+            wait(&mut app, |a| !a.downloading());
+            assert_eq!(app.net.dl_error, None);
+            assert!(dest.join("JP_RELEASE").is_file());
+            assert_eq!(app.info.local_version, ver);
+            let _ = std::fs::remove_dir_all(&home);
+        }
+    }
+    #[test]
+    fn release_failure_redraws_are_quiet_until_manual_retry() {
+        use egui_kittest::{kittest::Queryable, Harness};
+        for (i, broken) in [false, true].into_iter().enumerate() {
+            let home = scratch(&format!("retry-{i}"));
+            let rel = home.join("source");
+            std::fs::create_dir_all(&rel).unwrap();
+            let list = rel.join("releases.json");
+            if broken { std::fs::write(&list, "bad json").unwrap(); }
+            let mut app = App::new(home.join("data"), None);
+            app.cfg.japanese = !broken;
+            app.set_new_game(if broken { "rac1" } else { "rac2" });
+            app.net.game_src = ReleaseSource::Folder(rel);
+            *app.net.versions.lock().unwrap() = VersionList::Loading;
+            assert!(app.poll_net());
+            app.load_versions(true);
+            assert_eq!(app.net.list_requests, 0, "cannot overlap requests");
+            *app.net.versions.lock().unwrap() = VersionList::Idle;
+            let mut h = Harness::builder().with_size(egui::vec2(740., 230.)).with_context_setup(crate::ui::theme::apply)
+                .build_ui_state(|ui, a: &mut App| {
+                    crate::ui::lang::select(a.cfg.japanese);
+                    a.version_picker(ui);
+                },app);
+            for _ in 0..200 {
+                if !matches!(h.state().version_list(), VersionList::Loading) { break; }
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            let result = h.state().version_list();
+            if broken {
+                assert!(matches!(result, VersionList::Failed(_)));
+            } else {
+                assert_eq!(result, VersionList::NotReleased);
+            }
+            std::fs::write(&list, "[]").unwrap();
+            for _ in 0..8 { h.step(); }
+            assert_eq!(h.state().net.list_requests, 1);
+            assert_eq!(h.state().version_list(), result);
+            h.get_by_label(if broken { "Try again" } else { "再試行" }).click();
+            h.run();
+            for _ in 0..200 {
+                if !matches!(h.state().version_list(), VersionList::Loading) { break; }
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            assert_eq!(h.state().version_list(), VersionList::Ready(vec![]));
+            for _ in 0..8 { h.step(); }
+            assert_eq!(h.state().net.list_requests, 2);
+            crate::ui::lang::select(false);
+            let _ = std::fs::remove_dir_all(&home);
+        }
+    }
     #[test]
     fn each_game_has_its_own_repo_and_zip_name() {
         let mut app = App::new(scratch("srchome").join("data"), None);

@@ -4,7 +4,7 @@ use super::state::App;
 use super::state_backup::Verdict;
 use super::theme;
 use crate::library::size_text;
-use egui::{RichText, Ui, Vec2};
+use egui::{Ui, Vec2};
 
 impl App {
     /// The tick with its numbers, under the update text of the card. Returns false while the plan is still being read (the update
@@ -21,7 +21,7 @@ impl App {
                 false
             }
             Verdict::Unavailable(why) => {
-                ui.add_enabled(false, egui::Checkbox::new(&mut false, format!("Back up your current version (v{version}) first")));
+                ui.add_enabled(false, egui::Checkbox::new(&mut false, super::lang::tr(format!("Back up your current version (v{version}) first"))));
                 ui.label(theme::muted(format!("A backup is not possible: {why}")));
                 true
             }
@@ -29,7 +29,7 @@ impl App {
                 let can = short.is_none();
                 let mut on = self.cfg.backup_before_update && can;
                 let label = format!("Back up your current version (v{version}) first");
-                let changed = ui.add_enabled(can, egui::Checkbox::new(&mut on, label)).changed();
+                let changed = ui.add_enabled(can, egui::Checkbox::new(&mut on, super::lang::tr(label))).changed();
                 if changed && can {
                     self.cfg.backup_before_update = on;
                     self.save_cfg();
@@ -37,7 +37,7 @@ impl App {
                 let free_text = free.map(|f| format!("{} free on this drive", size_text(f))).unwrap_or_else(|| "free space unknown".to_string());
                 match &short {
                     Some(why) => {
-                        ui.label(RichText::new(format!("{why} The update runs without a backup.")).color(theme::RED).size(13.5));
+                        ui.label(super::lang::rich(format!("{why} The update runs without a backup.")).color(theme::RED).size(13.5));
                     }
                     None => {
                         ui.label(theme::muted(format!("Needs about {} ({free_text}). The backup shows up in your Library, plays at once and keeps its own saves.", size_text(plan.copy_bytes()))));
@@ -61,7 +61,7 @@ impl App {
     /// The red message after a failed backup (the update did not start).
     pub fn backup_error_note(&mut self, ui: &mut Ui) {
         if let Some(m) = self.backup.error.clone() {
-            ui.label(RichText::new(m).color(theme::RED).size(13.5));
+            ui.label(super::lang::rich(m).color(theme::RED).size(13.5));
         }
     }
 
@@ -82,12 +82,12 @@ impl App {
                 let total = st.total_bytes.load(std::sync::atomic::Ordering::Relaxed);
                 if total == 0 {
                     theme::progress_busy(ui, 12.0, theme::BLUE);
-                    ui.label(RichText::new("Looking at your install...").size(14.5));
+                    ui.label(super::lang::rich("Looking at your install...").size(14.5));
                 } else {
                     theme::progress(ui, st.fraction(), 12.0, theme::BLUE);
                     let done = st.done_bytes.load(std::sync::atomic::Ordering::Relaxed);
                     let (fd, ft) = (st.done_files.load(std::sync::atomic::Ordering::Relaxed), st.total_files.load(std::sync::atomic::Ordering::Relaxed));
-                    ui.label(RichText::new(format!("{:.0}% - {} of {} - {fd} of {ft} files", st.fraction() * 100.0, size_text(done), size_text(total))).size(14.5));
+                    ui.label(super::lang::rich(format!("{:.0}% - {} of {} - {fd} of {ft} files", st.fraction() * 100.0, size_text(done), size_text(total))).size(14.5));
                     let cur = st.current.lock().map(|c| c.clone()).unwrap_or_default();
                     ui.label(theme::muted(cur));
                 }

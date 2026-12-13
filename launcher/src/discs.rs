@@ -90,11 +90,15 @@ fn wrong_size_message(game: &GameDef, len: u64) -> String {
             size_hint(game)
         );
     }
-    // a disc of this game that only a newer version of the game accepts (R&C 2 USA for an install older than 0.2.0)
-    if game.id == "rac2" && crate::games::RAC2_DISCS.iter().any(|d| d.size == len) && game.disc_by_size(len).is_none() {
+    // a disc of this game that only a newer version of the game accepts (R&C 2 USA for an install older than 0.2.0, the Japanese
+    // discs for an install older than RAC1_JP_SINCE / RAC2_JP_SINCE)
+    if let Some(d) = crate::games::game_by_id(game.id).and_then(|full| full.disc_by_size(len)).filter(|_| game.disc_by_size(len).is_none()) {
         return format!(
-            "This is a Ratchet & Clank 2 disc image that this install does not know yet: it knows the {} disc only. Install or update the game to 0.2.0 or newer to use this disc, or pick the {} disc image (one .iso file of about {}).",
+            "This is a {} disc image that this install does not know yet: it knows the {} disc{} only. Install or update the game to {} or newer to use this disc, or pick the {} disc image (one .iso file of about {}).",
+            game.title,
             disc_versions(game),
+            if game.discs.len() > 1 { "s" } else { "" },
+            crate::games::disc_since(game.id, d.serial),
             disc_versions(game),
             size_hint(game)
         );
@@ -219,6 +223,22 @@ mod tests {
         assert!(quick_check(&r2.for_version("0.2.0"), &d3).is_ok() && quick_check(&r2.for_version(""), &d3).is_ok());
         assert_eq!(r1.for_version("0.1.0").discs.len(), 2);
         assert!(e.contains("Install or update the game to 0.2.0 or newer"), "{e}");
+        // [JP] the Japanese discs: known by size, each only by its own game, and only by an install of the JP version or newer
+        let (j1, j2) = (mk("r1jp.iso", crate::games::RAC1_DISCS[2].size), mk("r2jp.iso", crate::games::RAC2_DISCS[2].size));
+        assert_eq!(quick_check(r1, &j1).unwrap().serial, "SCPS-15037");
+        assert_eq!(quick_check(r2, &j2).unwrap().serial, "SCPS-15056");
+        let e = quick_check(r2, &j1).unwrap_err();
+        assert!(e.contains("disc image of Ratchet & Clank, but this install is Ratchet & Clank 2"), "{e}");
+        let e = quick_check(r1, &j2).unwrap_err();
+        assert!(e.contains("disc image of Ratchet & Clank 2, but this install is Ratchet & Clank.") && e.contains("Japan v1.02") && e.contains("3.9 GB or 1.7 GB"), "{e}");
+        let e = quick_check(&r2.for_version("0.3.0"), &j2).unwrap_err();
+        assert!(e.contains("does not know yet") && e.contains("PAL / Europe v1.00 or USA v2.00 discs only") && !e.contains("Japan"), "{e}");
+        assert!(e.contains(&format!("Install or update the game to {} or newer", crate::games::RAC2_JP_SINCE)), "{e}");
+        let e = quick_check(&r1.for_version("0.6.0"), &j1).unwrap_err();
+        assert!(e.contains(&format!("Install or update the game to {} or newer", crate::games::RAC1_JP_SINCE)) && e.contains("3.9 GB"), "{e}");
+        assert!(quick_check(&r1.for_version(crate::games::RAC1_JP_SINCE), &j1).is_ok());
+        assert_eq!(disc_versions(r2), "PAL / Europe v1.00 or USA v2.00 or Japan v1.00");
+        assert_eq!(size_hint(r2), "3.3 GB or 3.6 GB or 3.4 GB");
         // the pick page and the file dialog text of such an install name the PAL disc only
         assert!(wanted_text(&old).contains("PAL") && !wanted_text(&old).contains("USA") && disc_versions(&old) == "PAL / Europe v1.00", "{} / {}", wanted_text(&old), disc_versions(&old));
         let _ = std::fs::remove_dir_all(&dir);

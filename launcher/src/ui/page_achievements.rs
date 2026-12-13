@@ -4,7 +4,7 @@ use super::state::App;
 use super::theme;
 use crate::gating;
 use crate::achievements::{self, Achievement, Achievements, Filter, Grade, Load};
-use egui::{pos2, Color32, CornerRadius, Painter, Rect, RichText, ScrollArea, Shape, Stroke, Ui, Vec2};
+use egui::{pos2, Color32, CornerRadius, Painter, Rect, ScrollArea, Shape, Stroke, Ui, Vec2};
 use std::time::Instant;
 
 pub fn grade_color(g: Grade) -> Color32 {
@@ -56,7 +56,7 @@ impl App {
             ui.add_space(4.0);
             theme::card_colored(ui, theme::ORANGE, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(RichText::new("Achievements need a newer game version.").color(theme::ORANGE).size(14.0));
+                ui.label(super::lang::rich("Achievements need a newer game version.").color(theme::ORANGE).size(14.0));
                 ui.label(theme::muted(n));
             });
             return;
@@ -82,7 +82,7 @@ pub fn show_view(ui: &mut Ui, game: &str, load: &Load, filter: &mut Filter) {
         Load::Broken(msg) => {
             theme::card_colored(ui, theme::RED, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(RichText::new(msg.clone()).color(theme::RED).size(14.0));
+                ui.label(super::lang::rich(msg.clone()).color(theme::RED).size(14.0));
                 ui.label(theme::muted(achievements::MSG_BROKEN_NOTE));
             });
         }
@@ -104,7 +104,7 @@ fn show_list(ui: &mut Ui, game: &str, a: &Achievements, filter: &mut Filter) {
             for g in Grade::ALL {
                 let (u, n) = t.grade(g);
                 cup_icon(ui, 20.0, grade_color(g));
-                ui.label(RichText::new(format!("{u}/{n}")).color(theme::TEXT).size(13.5));
+                ui.label(super::lang::rich(format!("{u}/{n}")).color(theme::TEXT).size(13.5));
                 ui.add_space(10.0);
             }
         });
@@ -142,9 +142,9 @@ fn row(ui: &mut Ui, game: &str, e: &Achievement) {
             ui.vertical(|ui| {
                 ui.horizontal(|ui| {
                     ui.label(theme::bold(e.shown_name(), 15.5).color(dim(theme::TEXT)));
-                    ui.label(RichText::new(e.grade.label()).color(dim(grade_color(e.grade))).size(12.5));
+                    ui.label(super::lang::rich(e.grade.label()).color(dim(grade_color(e.grade))).size(12.5));
                 });
-                ui.label(RichText::new(e.shown_description()).color(dim(theme::MUTED)).size(13.5));
+                ui.label(super::lang::rich(e.shown_description()).color(dim(theme::MUTED)).size(13.5));
                 if let Some((done, max, pct)) = e.progress_view() {
                     ui.add_space(2.0);
                     theme::progress(ui, pct as f32 / 100.0, 6.0, theme::BLUE);
@@ -152,7 +152,7 @@ fn row(ui: &mut Ui, game: &str, e: &Achievement) {
                 }
                 if e.unlocked {
                     let when = e.unlocked_at.as_deref().map(achievements::format_stamp);
-                    ui.label(RichText::new(match when {
+                    ui.label(super::lang::rich(match when {
                         Some(w) => format!("Unlocked {w}"),
                         None => "Unlocked".to_string(),
                     })

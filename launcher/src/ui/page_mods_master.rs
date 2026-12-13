@@ -4,7 +4,7 @@ use super::state::App;
 use super::theme;
 use crate::gating;
 use crate::mods::{loader, Master};
-use egui::{RichText, Ui};
+use egui::{Ui};
 
 /// What one tick shows.
 struct MasterRow {
@@ -84,7 +84,7 @@ impl App {
                     }
                     ui.vertical(|ui| {
                         ui.label(theme::bold(r.master.label(), 15.5));
-                        let t = if r.reason { RichText::new(&r.text).color(theme::ORANGE).size(13.0) } else { theme::muted(&r.text) };
+                        let t = if r.reason { super::lang::rich(&r.text).color(theme::ORANGE).size(13.0) } else { theme::muted(&r.text) };
                         ui.label(t);
                     });
                 });

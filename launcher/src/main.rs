@@ -1,7 +1,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 use rac_rs_launcher::cfg::LauncherCfg;
 use rac_rs_launcher::platform;
-use rac_rs_launcher::ui::{scale, theme, LauncherApp};
+use rac_rs_launcher::ui::{lang, scale, theme, LauncherApp};
 use std::time::{Duration, Instant};
 
 const ICON_PNG: &[u8] = include_bytes!("../assets/rac-rs-256.png");
@@ -15,6 +15,9 @@ fn icon() -> Option<egui::IconData> {
 fn main() {
     let info = LauncherApp::open_args();
     let restarted = info.restarted;
+    let cfg = LauncherCfg::load(&info.data_dir);
+    lang::select(cfg.japanese);
+    let title = lang::tr("RAC-RS Launcher");
     // One launcher per window; after a self-update the old process may still be closing, so retry for a while.
     let until = Instant::now() + Duration::from_secs(if restarted { 10 } else { 0 });
     let guard = loop {
@@ -28,15 +31,14 @@ fn main() {
     };
     if guard.is_none() {
         rfd::MessageDialog::new()
-            .set_title("RAC-RS Launcher")
-            .set_description("The launcher is already open. Look for its window in the taskbar.")
+            .set_title(&title)
+            .set_description(lang::tr("The launcher is already open. Look for its window in the taskbar."))
             .set_level(rfd::MessageLevel::Info)
             .show();
         return;
     }
-    let cfg = LauncherCfg::load(&info.data_dir);
     let mut viewport = egui::ViewportBuilder::default()
-        .with_title("RAC-RS Launcher")
+        .with_title(&title)
         .with_inner_size(scale::start_size(cfg.width, cfg.height))
         // the real minimum (860 x 580 points, but never more than the monitor) is set after the first frame: `ui::scale::Fit`
         .with_min_inner_size(scale::BOOT_MIN);
@@ -55,7 +57,7 @@ fn main() {
         }),
     );
     if let Err(e) = result {
-        rfd::MessageDialog::new().set_title("RAC-RS Launcher").set_description(format!("The launcher could not start: {e}")).set_level(rfd::MessageLevel::Error).show();
+        rfd::MessageDialog::new().set_title(lang::tr("RAC-RS Launcher")).set_description(lang::tr(format!("The launcher could not start: {e}"))).set_level(rfd::MessageLevel::Error).show();
     }
     drop(guard);
 }

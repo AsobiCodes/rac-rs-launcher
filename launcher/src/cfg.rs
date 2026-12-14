@@ -34,6 +34,8 @@ pub struct LauncherCfg {
     pub japanese: bool,
     pub rac1_070_skinning: SkinningChoice,
     pub rac2_040_skinning: SkinningChoice,
+    /// Settings > "AVX2 skinning (experimental)" (R&C 1 / R&C 2): the game gets SKINFF_AVX2=1 (on) or =0 (off, the default). Written only when on.
+    pub avx2_skinning: bool,
     pub width: f32,
     pub height: f32,
     /// Id of the last game page ("rac1").
@@ -57,6 +59,7 @@ impl Default for LauncherCfg {
             japanese: false,
             rac1_070_skinning: SkinningChoice::Ask,
             rac2_040_skinning: SkinningChoice::Ask,
+            avx2_skinning: false,
             width: 1000.0, height: 640.0, game: "rac1".into(), install: String::new(), tab: "play".into(),
             minimize_while_playing: false, last_iso_dir: String::new(), backup_before_update: true, use_system_toolchain: false,
         }
@@ -77,6 +80,7 @@ impl LauncherCfg {
                 "language" => c.japanese = v == "ja",
                 "rac1_070_skinning" => c.rac1_070_skinning = SkinningChoice::parse(v),
                 "rac2_040_skinning" => c.rac2_040_skinning = SkinningChoice::parse(v),
+                "avx2_skinning" => c.avx2_skinning = matches!(v, "1" | "on" | "true" | "yes"),
                 "width" => c.width = v.parse().ok().filter(|w: &f32| (600.0..=8000.0).contains(w)).unwrap_or(c.width),
                 "height" => c.height = v.parse().ok().filter(|h: &f32| (400.0..=6000.0).contains(h)).unwrap_or(c.height),
                 "game" if !v.is_empty() => c.game = v.to_string(),
@@ -108,6 +112,9 @@ impl LauncherCfg {
         if self.japanese { t.push_str("language=ja\n"); }
         self.rac1_070_skinning.write(&mut t, "rac1_070_skinning");
         self.rac2_040_skinning.write(&mut t, "rac2_040_skinning");
+        if self.avx2_skinning {
+            t.push_str("avx2_skinning=on\n");
+        }
         if self.use_system_toolchain {
             t.push_str("use_system_toolchain=on\n");
         }
@@ -137,6 +144,7 @@ mod tests {
             japanese: true,
             rac1_070_skinning: SkinningChoice::Enabled,
             rac2_040_skinning: SkinningChoice::Dismissed,
+            avx2_skinning: true,
             width: 1111.0,
             height: 700.0,
             game: "rac2".into(),
@@ -152,6 +160,17 @@ mod tests {
     }
 
     #[test]
+    fn avx2_skinning_is_off_unless_chosen() {
+        assert!(!LauncherCfg::default().avx2_skinning);
+        let bad = LauncherCfg::parse("avx2_skinning=maybe\n");
+        assert_eq!(bad, LauncherCfg::default());
+        let one = LauncherCfg::parse("avx2_skinning=on\n");
+        assert!(one.avx2_skinning);
+        assert_eq!(LauncherCfg::parse(&one.to_text()), one);
+        assert!(LauncherCfg::default().to_text().find("avx2").is_none());
+    }
+
+    #[test]
     fn compatibility_is_opt_in_for_each_game_version() {
         let old = LauncherCfg::parse("language=ja\n");
         assert!(!old.to_text().contains("skinning"));
@@ -161,6 +180,11 @@ mod tests {
         assert_eq!(one.rac1_070_skinning, SkinningChoice::Ask);
         assert_eq!(one.rac2_040_skinning, SkinningChoice::Enabled);
         assert_eq!(LauncherCfg::parse(&one.to_text()), one);
+        // a v0.1.12 choice and the new checkbox live side by side
+        let both = LauncherCfg::parse("rac1_070_skinning=dismissed\navx2_skinning=on\n");
+        assert_eq!(both.rac1_070_skinning, SkinningChoice::Dismissed);
+        assert!(both.avx2_skinning);
+        assert_eq!(LauncherCfg::parse(&both.to_text()), both);
     }
 
     #[test]

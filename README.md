@@ -14,7 +14,7 @@ If R&C 1 v0.7.0 or R&C 2 v0.4.0 runs normally, choose **Dismiss** on the Play ta
 2. If the test helps, close the game and choose **Enable mode**. Press **Play** to launch with that choice. **Turn off** restores normal launches.
 3. If you dismissed the notice, you can still change **Settings → Compatibility mode**. The launcher remembers the choice for all profiles of this game version. Other games and later versions keep their normal behavior.
 
-This optional test sets `SKINFF_AVX2=0` for the game process the launcher starts. It requires no reinstall or rebuild. Direct launches through Play.cmd, play.sh or the game executable are unchanged. The cause of the slowdown is still under investigation.
+This optional test sets `SKINFF_AVX2=0` for the game process the launcher starts. It requires no reinstall or rebuild. Direct launches through Play.cmd, play.sh or the game executable are unchanged. R&C 1 v0.7.1 and R&C 2 v0.4.1 start without AVX2 skinning by default, so the notice does not appear for them.
 
 ### v0.7、v0.4更新後のFPS低下やスローモーション
 
@@ -22,7 +22,19 @@ This optional test sets `SKINFF_AVX2=0` for the game process the launcher starts
 
 更新後に動作が遅くなった場合は「今回だけ試す」を押し、同じセーブデータ、同じ場所で比較してください。改善した場合のみ、ゲームを終了して「有効にする」を押し、次回から「プレイ」で起動してください。「無効にする」で通常の起動に戻せます。案内を閉じた後も「設定」の「互換モード」で変更できます。
 
-この設定は対象バージョンの全プロファイルに適用されます。ランチャーから起動したゲームにだけ `SKINFF_AVX2=0` を指定します。再インストールや再ビルドは不要です。原因は調査中です。
+この設定は対象バージョンの全プロファイルに適用されます。ランチャーから起動したゲームにだけ `SKINFF_AVX2=0` を指定します。再インストールや再ビルドは不要です。初代 v0.7.1 と『2』v0.4.1 は初期設定でAVX2スキニングを使わないため、この案内は表示されません。
+
+## AVX2 skinning (experimental)
+
+Settings has an **AVX2 skinning (experimental)** checkbox for R&C 1 and R&C 2. It is off by default. **WARNING: on some CPUs it causes extreme slowdown (very low FPS or slow motion). Leave it off unless you have tested it on your PC.**
+
+The launcher starts the game with `SKINFF_AVX2=1` when the box is ticked and `SKINFF_AVX2=0` when it is not, so older game versions (R&C 1 v0.7.0, R&C 2 v0.4.0) also run without it. A `SKINFF_AVX2` you set in your own environment is left alone. Direct launches through Play.cmd, play.sh or the game executable are unchanged.
+
+### AVX2スキニング（実験的）
+
+設定の「AVX2スキニング（実験的）」で初代・『2』向けに切り替えられます。初期状態はオフです。警告：一部のCPUでは極端な速度低下（FPSが非常に低くなる、またはスローモーション）が起こります。ご自身のPCで試して問題がない場合以外はオフのままにしてください。
+
+ランチャーはオンのとき `SKINFF_AVX2=1`、オフのとき `SKINFF_AVX2=0` をゲームに渡します。環境変数 `SKINFF_AVX2` を自分で設定している場合はその値を優先します。
 
 ## Language / 言語
 

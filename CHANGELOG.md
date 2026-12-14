@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.1.13
+
+Changes since v0.1.12
+
+- The "Low FPS or slow motion after v0.7 / v0.4?" prompt (Try once / Enable mode / Turn off / Dismiss) stays for R&C 1 v0.7.0 and R&C 2 v0.4.0 installs. Its Try once and Enable mode start the game without AVX2 skinning even when the new checkbox is on.
+- New Settings checkbox **AVX2 skinning (experimental)** for R&C 1 and R&C 2, in English and Japanese. It is OFF by default. It lets the game use newer AVX2 CPU instructions for character animation. WARNING: on some CPUs this causes extreme slowdown (very low FPS or slow motion). Leave it off unless you have tested it on your PC.
+- The launcher now tells the game explicitly: checkbox on starts it with SKINFF_AVX2=1, checkbox off with SKINFF_AVX2=0, so older game versions (R&C 1 v0.7.0, R&C 2 v0.4.0) also run without AVX2 skinning. If you set SKINFF_AVX2 yourself in your environment, the launcher leaves your value alone.
+- Your launcher.cfg from v0.1.12 still loads, with your compatibility-mode choice; the new setting starts off.
+
 ## v0.1.12
 
 Changes since v0.1.11

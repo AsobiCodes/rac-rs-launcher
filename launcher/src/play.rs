@@ -30,34 +30,33 @@ pub fn check_ready(root: &Path, game: &GameDef) -> Result<(), String> {
     Ok(())
 }
 
-pub fn start(root: &Path, game: &GameDef) -> Result<Child, String> {
-    start_with_skinning(root, game, Skinning::Default)
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Skinning {
-    Default,
-    Compatibility,
-}
-
-pub(crate) fn start_with_skinning(root: &Path, game: &GameDef, skinning: Skinning) -> Result<Child, String> {
+/// Starts the game. `avx2` = Settings > "AVX2 skinning (experimental)": the one place that spawns the game, so every launch follows the same rule.
+pub fn start(root: &Path, game: &GameDef, avx2: bool) -> Result<Child, String> {
     check_ready(root, game)?;
     let player = root.join("player");
     let _ = std::fs::create_dir_all(&player);
     safety_copies(&player);
-    let mut cmd = game_command(root, game, skinning);
+    let mut cmd = game_command(root, game, avx2);
     cmd.spawn().map_err(|e| format!("The game could not be started.\n\n{e}"))
+}
+
+/// The SKINFF_AVX2 value for the game process: "1" when the setting is on, "0" when off (explicit, so game versions that default to on,
+/// R&C 1 v0.7.0 / R&C 2 v0.4.0, also run without it). R&C 1 and R&C 2 only. A value the player set in their own environment is kept.
+fn avx2_env(game: &GameDef, avx2: bool, user_set: bool) -> Option<&'static str> {
+    if user_set || !matches!(game.id, "rac1" | "rac2") {
+        return None;
+    }
+    Some(if avx2 { "1" } else { "0" })
 }
 
 /// The game's command line and environment. Linux: `RAC_RUN_LOG=1` makes the game write `player/log.txt` (it does so by itself only when its
 /// stderr goes nowhere, and the launcher's stderr may be a terminal or a file), so "Open log folder" always has the log; a value the player
 /// set in the environment is kept.
-fn game_command(root: &Path, game: &GameDef, skinning: Skinning) -> Command {
+fn game_command(root: &Path, game: &GameDef, avx2: bool) -> Command {
     let mut cmd = Command::new(game.exe_path(root));
     cmd.current_dir(root).env("RAC_NO_UPDATE_CHECK", "1");
-    // Override only this game process. A normal start still inherits the player's environment.
-    if skinning == Skinning::Compatibility {
-        cmd.env("SKINFF_AVX2", "0");
+    if let Some(v) = avx2_env(game, avx2, std::env::var_os("SKINFF_AVX2").is_some()) {
+        cmd.env("SKINFF_AVX2", v);
     }
     if cfg!(not(windows)) && std::env::var_os("RAC_RUN_LOG").is_none() {
         cmd.env("RAC_RUN_LOG", "1");
@@ -170,7 +169,7 @@ mod tests {
     #[test]
     fn the_game_gets_the_run_log_switch_on_linux_only() {
         let g = game_by_id("rac1").unwrap();
-        let cmd = game_command(Path::new("X:/none"), g, Skinning::Default);
+        let cmd = game_command(Path::new("X:/none"), g, false);
         let env = |k: &str| cmd.get_envs().find(|(n, _)| *n == k).map(|(_, v)| v.map(|v| v.to_string_lossy().to_string()));
         assert_eq!(env("RAC_NO_UPDATE_CHECK"), Some(Some("1".to_string())));
         if cfg!(windows) {
@@ -181,20 +180,33 @@ mod tests {
     }
 
     #[test]
-    fn compatibility_only_overrides_the_requested_child() {
+    fn avx2_env_rule() {
+        let (r1, r2, r3) = (game_by_id("rac1").unwrap(), game_by_id("rac2").unwrap(), game_by_id("rac3").unwrap());
+        for g in [r1, r2] {
+            assert_eq!(avx2_env(g, false, false), Some("0"), "off is explicit");
+            assert_eq!(avx2_env(g, true, false), Some("1"));
+            assert_eq!(avx2_env(g, false, true), None, "the player's own SKINFF_AVX2 wins");
+            assert_eq!(avx2_env(g, true, true), None);
+        }
+        assert_eq!(avx2_env(r3, true, false), None);
+        assert_eq!(avx2_env(r3, false, false), None);
+    }
+
+    #[test]
+    fn the_child_gets_the_avx2_value_and_the_launcher_environment_is_untouched() {
         let before = std::env::var_os("SKINFF_AVX2");
         let root = Path::new("X:/none");
         for id in ["rac1", "rac2"] {
             let g = game_by_id(id).unwrap();
-            for mode in [Skinning::Default, Skinning::Compatibility, Skinning::Default] {
-                let cmd = game_command(root, g, mode);
+            for on in [false, true, false] {
+                let cmd = game_command(root, g, on);
                 assert_eq!(cmd.get_program(), g.exe_path(root));
                 assert_eq!(cmd.get_current_dir(), Some(root));
                 assert_eq!(cmd.get_args().count(), 0);
                 let overrides: Vec<_> = cmd.get_envs().filter(|(k, _)| k.to_string_lossy().starts_with("SKINFF")).collect();
-                if mode == Skinning::Compatibility {
+                if before.is_none() {
                     use std::ffi::OsStr;
-                    assert_eq!(overrides, vec![(OsStr::new("SKINFF_AVX2"), Some(OsStr::new("0")))]);
+                    assert_eq!(overrides, vec![(OsStr::new("SKINFF_AVX2"), Some(OsStr::new(if on { "1" } else { "0" })))]);
                 } else {
                     assert!(overrides.is_empty());
                 }

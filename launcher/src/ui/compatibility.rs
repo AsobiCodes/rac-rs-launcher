@@ -5,7 +5,7 @@ use super::{
     state::{App, View},
     theme,
 };
-use crate::{cfg::SkinningChoice, play::Skinning};
+use crate::cfg::SkinningChoice;
 use egui::Ui;
 
 #[cfg(test)]
@@ -15,6 +15,14 @@ mod tests;
 pub(super) enum Launch {
     Play,
     TryOnce,
+}
+
+/// What the prompt asks of one launch. `Compatibility` (Try once, Enable mode) starts the game without AVX2 skinning even when
+/// Settings > "AVX2 skinning (experimental)" is on; `Default` leaves it to that checkbox.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Skinning {
+    Default,
+    Compatibility,
 }
 
 impl App {
@@ -37,6 +45,11 @@ impl App {
             Some(_) if request == Launch::TryOnce => Skinning::Compatibility,
             _ => Skinning::Default,
         }
+    }
+
+    /// The AVX2 value `play::start` gets for this launch: the checkbox, unless the prompt's choice turns it off.
+    pub(super) fn launch_avx2(&mut self, request: Launch) -> bool {
+        self.cfg.avx2_skinning && self.launch_skinning(request) == Skinning::Default
     }
 
     fn slowdown_heading(&self) -> &'static str {

@@ -759,7 +759,7 @@ impl App {
         }
         // A separate updater may have replaced the game since the launcher opened.
         self.refresh_info();
-        let skinning = self.launch_skinning(request);
+        let avx2 = self.launch_avx2(request);
         if !self.profile_id.is_empty() {
             if let Err(m) = self.profiles.swap_in(g, &self.profile_id) {
                 self.play_error = Some(m);
@@ -767,7 +767,7 @@ impl App {
             }
             self.profile_list = self.profiles.list();
         }
-        match play::start_with_skinning(&self.root, g, skinning) {
+        match play::start(&self.root, g, avx2) {
             Ok(c) => {
                 self.game_child = Some(c);
                 if self.cfg.minimize_while_playing {

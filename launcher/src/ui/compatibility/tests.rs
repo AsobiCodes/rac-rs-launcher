@@ -262,3 +262,21 @@ fn localized_actions_fit_the_play_page() {
     }
     lang::select(false);
 }
+
+#[test]
+fn prompt_choices_turn_avx2_off_for_their_launch() {
+    let f = Fixture::new("avx2");
+    let mut app = f.app("rac1", "0.7.0");
+    app.cfg.avx2_skinning = true;
+    assert!(app.launch_avx2(Launch::Play));
+    assert!(!app.launch_avx2(Launch::TryOnce));
+    app.save_compatibility(SkinningChoice::Enabled);
+    assert!(!app.launch_avx2(Launch::Play));
+    app.cfg.avx2_skinning = false;
+    assert!(!app.launch_avx2(Launch::Play));
+    // v0.7.1: no prompt, the checkbox alone decides
+    let mut new = f.app("rac1", "0.7.1");
+    new.cfg.avx2_skinning = true;
+    assert!(new.launch_avx2(Launch::TryOnce));
+    assert!(new.launch_avx2(Launch::Play));
+}

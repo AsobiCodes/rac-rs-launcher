@@ -1,3 +1,0 @@
-# no VC++ runtime needed on a clean Windows
-[target.x86_64-pc-windows-msvc]
-rustflags = ["-C", "target-feature=+crt-static"]

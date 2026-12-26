@@ -13,7 +13,7 @@ The Mods page reads script mods in the format of the game's mod loader OmniLoade
 
 ## Rust crates
 
-196 crates.
+199 crates.
 
 | Crate | Version | Licence | Repository |
 |---|---|---|---|
@@ -213,3 +213,9 @@ The Mods page reads script mods in the format of the game's mod loader OmniLoade
 | zopfli | 0.8.4 | Apache-2.0 | https://github.com/zopfli-rs/zopfli |
 | zune-core | 0.5.3 | MIT OR Apache-2.0 OR Zlib | https://github.com/etemesi254/zune-image |
 | zune-jpeg | 0.5.15 | MIT OR Apache-2.0 OR Zlib | https://github.com/etemesi254/zune-image/tree/dev/crates/zune-jpeg |
+| zstd | 0.13.6 | BSD-3-Clause | https://github.com/gyscos/zstd-rs |
+| zstd-safe | 7.4.2 | BSD-3-Clause | https://github.com/gyscos/zstd-rs |
+| zstd-sys (holds the zstd library, BSD-3-Clause, (c) Meta Platforms) | 2.2.1 | BSD-3-Clause AND BSD-2-Clause | https://github.com/gyscos/zstd-rs |
+
+## Private Concept C additions
+Barlow Condensed SemiBold is included under the SIL Open Font License in launcher/assets/OFL.txt. This build adds Rust bindings for Windows Media Foundation and the WebView2 runtime through windows and wry, ring for Ed25519 verification, tempfile for file staging and xml-rs for the YouTube Atom feed. See the pinned launcher/Cargo.lock for the private dependency set. This list supplements the original v0.1.13 notes pending the public release inventory.

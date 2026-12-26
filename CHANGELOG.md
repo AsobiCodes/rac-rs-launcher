@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.2.2
+
+Changes since v0.1.13
+
+- From this version on the launcher is free to use but no longer open source.
+- **Ratchet & Clank 3** can be installed: choose your European (PAL) disc image (SCES-52456) and click Install. Needs Windows and a graphics card with Vulkan ray tracing (tested on NVIDIA only; AMD and Intel are untested). About 30 GB are downloaded. The launcher shows the free space it needs.
+- Play lights up when the title and the first level are ready and the graphics for the start are compiled. The rest finishes while you play. An install can be stopped and continued.
+- At the end the launcher makes the installed files of Ratchet & Clank 3 smaller, without any loss. You can play at any time.
+- **Backups of Ratchet & Clank 3** keep your saves and settings, not the game. You can restore them from the Library.
+- **All settings of Ratchet & Clank 3** are on one page, also those that are not in the game's own menu.
+- On the new **Packs** page for Ratchet & Clank 3, manage the optional models and characters and switch Arsenal Mastery on or off. Use **Check for updates** to check for an Arsenal Mastery update separately. Keep an older quick save before switching the mod off.
+- New look, a page with our videos, and French, German, Spanish and Italian beside English and Japanese. Many of these translations were made by machine.
+- **Linux:** runs Ratchet & Clank 1 and 2, as before. Ratchet & Clank 3 is for Windows only.
+
 ## v0.1.13
 
 Changes since v0.1.12

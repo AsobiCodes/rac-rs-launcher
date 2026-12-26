@@ -1,10 +1,18 @@
 # RAC-RS Launcher
 
-A small desktop app (Rust, egui) that installs, updates, configures and starts the PC port of Ratchet & Clank from
-[AsobiCodes/rac-rs](https://github.com/AsobiCodes/rac-rs). Bring your own disc: the game is built on your PC from your own disc image; nothing of the game is shipped here.
+A small desktop app (Rust, egui) that installs, updates, configures and starts the PC ports of Ratchet & Clank 1, 2 and 3.
+Bring your own disc: each game is built on your PC from your own disc image; no game code, sound, music or films are shipped here.
 
-The game itself (download, changelog, bug reports): https://github.com/AsobiCodes/rac-rs
+The games (changelog, bug reports): [RAC-RS](https://github.com/AsobiCodes/rac-rs), [RAC-RS 2](https://github.com/AsobiCodes/rac-rs2), [RAC-RS 3](https://github.com/AsobiCodes/rac-rs3)
 Project site: https://asobicodes.dev
+
+## Ratchet & Clank 3
+
+Windows only, European (PAL) disc SCES-52456 only, and a graphics card with Vulkan ray tracing (tested on NVIDIA only).
+Choose Ratchet & Clank 3, choose your disc image, click **Install**. The launcher downloads the game and its packs (about 30 GB) and shows how much free space is needed.
+The packs are locked and open only with your own disc. Models and characters are optional and can be removed on the Packs page.
+The same page lets you switch Arsenal Mastery on or off and check for mod updates. The mod starts switched off. Updating it separately requires game version 0.6.2 or later.
+At the end the installed files are made smaller, without any loss. You can play at any time.
 
 ## Low FPS or slow motion after v0.7 or v0.4?
 
@@ -38,18 +46,19 @@ The launcher starts the game with `SKINFF_AVX2=1` when the box is ticked and `SK
 
 ## Language / 言語
 
-Choose **English** or **日本語** at the top left. The launcher remembers the choice. For a new installation, Japanese selects the Japanese release of [RAC-RS](https://github.com/AsobiCodes/rac-rs-jp) or [RAC-RS 2](https://github.com/AsobiCodes/rac-rs2-jp). Existing installations continue to receive updates from their original repository. The game's own language and your disc region are separate.
+The launcher speaks English, French, German, Spanish, Italian and Japanese. Many of the translations were made by machine. The launcher remembers the choice. For a new installation, Japanese selects the Japanese release of [RAC-RS](https://github.com/AsobiCodes/rac-rs-jp) or [RAC-RS 2](https://github.com/AsobiCodes/rac-rs2-jp). Existing installations continue to receive updates from their original repository. The game's own language and your disc region are separate.
 
-左上の英国旗（English）または日本国旗（日本語）をクリックすると表示言語が切り替わります。選択は次回も保持されます。日本語で新規インストールすると日本語版を取得します。導入済みのゲームの更新元やゲーム内の言語設定は変わりません。ディスクの地域も別に判定します。
+表示言語は切り替えられ、選択は次回も保持されます。日本語で新規インストールすると日本語版を取得します。導入済みのゲームの更新元やゲーム内の言語設定は変わりません。ディスクの地域も別に判定します。
 
 | Game / ゲーム | PAL / 欧州 | USA / 北米 | Japan / 日本 |
 |---|---|---|---|
 | R&C 1 | SCES-50916 v1.00 | SCUS-97199 v1.00 | SCPS-15037 v1.02 (RAC-RS 0.7.0+) |
 | R&C 2 | SCES-51607 v1.00 | SCUS-97268 v2.00 (RAC-RS 2 0.2.0+) | SCPS-15056 v1.00 (RAC-RS 2 0.4.0+) |
+| R&C 3 | SCES-52456 | - | - |
 
 ## Download
 Windows: get `rac-rs-launcher-windows-x64.exe` from the [Releases](../../releases) page (the release shows its SHA-256) and double-click it.
-Linux (x86-64): get `rac-rs-launcher-linux-x64.tar.gz` from the same [Releases](../../releases) page. Open it with your file manager (double-click, or right-click > Extract Here), open the new `rac-rs-launcher` folder and double-click the program `rac-rs-launcher` in it. The archive keeps the "run" permission that a plain download loses, so nothing else has to be set up; `README-first-steps.txt` in the folder repeats these steps and lists what to do if a file manager still refuses to run it (tick "Allow executing file as program" in the file's Permissions, or `chmod +x rac-rs-launcher` in a terminal). The install page asks for your disc image and builds the game with the game's own `setup.sh`; no programming tools and no sudo are needed. The first install puts a copy of the launcher in `~/.local/share/rac-rs-launcher` and an entry "Ratchet & Clank (rac-rs)" in your applications menu, so you can delete the download afterwards. Before Play the launcher checks the system libraries the game opens and, if one is missing, shows the exact install line for your distribution. Needs game version 0.4.1 or newer. The bare program `rac-rs-launcher-linux-x64` is on the release page too: older launchers update themselves from it; you do not need it. Linux support is new, so please report what you find.
+Linux (x86-64): it runs Ratchet & Clank 1 and 2; Ratchet & Clank 3 is for Windows only. Get `rac-rs-launcher-linux-x64.tar.gz` from the same page. Open it with your file manager (double-click, or right-click > Extract Here), open the new `rac-rs-launcher` folder and double-click the program `rac-rs-launcher` in it. The archive keeps the "run" permission that a plain download loses, so nothing else has to be set up; `README-first-steps.txt` in the folder repeats these steps and lists what to do if a file manager still refuses to run it (tick "Allow executing file as program" in the file's Permissions, or `chmod +x rac-rs-launcher` in a terminal). The install page asks for your disc image and builds the game with the game's own `setup.sh`; no programming tools and no sudo are needed. The first install puts a copy of the launcher in `~/.local/share/rac-rs-launcher` and an entry "Ratchet & Clank (rac-rs)" in your applications menu, so you can delete the download afterwards. Before Play the launcher checks the system libraries the game opens and, if one is missing, shows the exact install line for your distribution. Needs game version 0.4.1 or newer. The bare program `rac-rs-launcher-linux-x64` is on the release page too: older launchers update themselves from it; you do not need it. Linux support is new, so please report what you find.
 The launcher checks for a new launcher and a new game version and asks before it installs either. It updates itself only from this repo.
 
 ## Install a game
@@ -59,6 +68,7 @@ The launcher checks for a new launcher and a new game version and asks before it
 
 ## Updating and backups
 When a new game version is out, the Play page offers it. "Back up your current version first" is ticked by default: the old version is copied next to your install (`<install> (backup vX)`) and listed in the Library as a "Backup". It plays at once, keeps its own saves and settings and is never updated. Big texture packs are shared with the backup by hard links, not copied again (same drive only); if the drive cannot do that the pack is left out. Not enough free space greys the tick out and the update runs without a backup. Delete a backup in the Library ("Delete backup", asks twice, Recycle Bin; Trash on Linux). If an update fails, the error screen offers "Play the backup".
+Ratchet & Clank 3 is different: its backup holds your saves and settings only, not the game, so it cannot be started. "Restore these saves and settings" in the Library puts them back.
 
 ## Profiles, mods, texture packs
 Each install has profiles (the game's options and the active mods). Mods and texture packs are "bring your own pack": add a folder or .zip, or import from your PCSX2 texture folder.
@@ -68,8 +78,5 @@ Saves: "Open saves folder" opens the install's saves folder (copy `card.bin` bet
 ## Reporting a problem
 "Open log folder" (Game page, sidebar, or Settings > Advanced) opens the folder with `log.txt` selected: attach it to an issue on [AsobiCodes/rac-rs](https://github.com/AsobiCodes/rac-rs/issues). If you already restarted the game, attach `log.prev.txt` too.
 
-## Build from source
-`cd launcher; cargo build --release` (Rust stable). `build_release.ps1` makes `dist\rac-rs-launcher-windows-x64.exe` and its SHA-256. `check_linux.ps1` checks the Linux build and `build_linux.ps1` makes the Linux binary from Windows (on Linux itself `cargo build --release` is enough).
-
 ## License
-GPL-3.0-or-later, see LICENSE. The libraries built into the exe and their licences are listed in THIRD_PARTY.md.
+Free to use, not open source from version 0.2.2 on: see LICENSE. Versions up to 0.1.13 were GPL-3.0-or-later. The libraries built into the exe and their licences are listed in THIRD_PARTY.md.
